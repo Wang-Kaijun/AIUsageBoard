@@ -1,15 +1,15 @@
-# UsageBoard Local
+# AIUsageBoard
 
-[English](README_EN.md) · [原版 UsageBoard v1.0.13](https://github.com/marsmay/UsageBoard/tree/v1.0.13)
+[English](README_EN.md) · [原版 UsageBoard v1.0.13](https://github.com/marsmay/UsageBoard/tree/v1.0.13) · [项目仓库](https://github.com/Wang-Kaijun/AIUsageBoard)
 
-这个 macOS 菜单栏应用集中显示 AI 服务的订阅额度、余额与重置时间。
+AIUsageBoard 2.0.0 是基于 UsageBoard 开发的 macOS 菜单栏应用，用于集中查看 AI 服务的订阅额度、余额和重置时间。
 
-## 修改版界面
+## 界面预览
 
 <table>
   <tr>
-    <td><img src="Screenshots/local-dashboard-light.png" alt="UsageBoard Local 浅色分组面板" width="420" /></td>
-    <td><img src="Screenshots/local-dashboard-dark.png" alt="UsageBoard Local 深色分组面板" width="420" /></td>
+    <td><img src="website/assets/dashboard-light.png" alt="AIUsageBoard 浅色分组面板" width="420" /></td>
+    <td><img src="website/assets/dashboard-dark.png" alt="AIUsageBoard 深色分组面板" width="420" /></td>
   </tr>
   <tr>
     <td align="center">浅色模式</td>
@@ -39,7 +39,7 @@ Claude、Codex 和智谱的设置中已移除走势图统计周期。各额度�
 bash scripts/build-local.sh
 ```
 
-构建产物是 `dist/UsageBoard Local.app`。将它复制到「应用程序」后打开即可。本地版沿用 `~/Library/Application Support/UsageBoard/` 的配置。此构建脚本仅打包并进行本地签名，默认关闭上游更新源。
+构建产物是 `dist/AIUsageBoard.app`。将它复制到「应用程序」后打开即可。本地版沿用 `~/Library/Application Support/UsageBoard/` 的配置。此脚本在本地打包和签名。更新源可通过 `UB_UPDATE_CHECK_URL` 配置。
 
 Gemini、Antigravity、Grok Build 和 Grok Bot 随本地版提供。启动应用后，在「设置 → 插件」中点「打开插件文件夹」即可找到这些脚本和 Gemini 登录工具，然后用「＋」添加需要的插件。各数据源和登录步骤见[扩展插件说明](Plugins/README.md)。
 
@@ -49,42 +49,7 @@ swift test
 ```
 
 <details>
-<summary>原版 v1.0.13 文档（含原版界面和插件协议）</summary>
-
-# UsageBoard
-
-**[English](README_EN.md)** · [项目主页](https://usageboard.may.ltd/)
-
-UsageBoard 是原生 macOS 菜单栏应用，以插件方式聚合 API、模型、搜索等服务的配额、余额和本地用量统计。主程序定时执行插件、解析 stdout JSON，用进度条和图表展示用量。
-
-## 截图
-
-<table>
-  <tr>
-    <td><img src="Screenshots/tabs-claude.jpg" alt="Claude 标签页" width="360" /></td>
-    <td><img src="Screenshots/tabs-codex.jpg" alt="Codex 标签页" width="360" /></td>
-  </tr>
-  <tr>
-    <td align="center">Claude 标签页</td>
-    <td align="center">Codex 标签页</td>
-  </tr>
-  <tr>
-    <td><img src="Screenshots/grouped.jpg" alt="分组展示" width="360" /></td>
-    <td><img src="Screenshots/grouped-glm.jpg" alt="展开统计图" width="360" /></td>
-  </tr>
-  <tr>
-    <td align="center">分组展示</td>
-    <td align="center">分组展开统计 GLM</td>
-  </tr>
-  <tr>
-    <td><img src="Screenshots/grouped-codex.jpg" alt="Codex 统计图" width="360" /></td>
-    <td><img src="Screenshots/settings.jpg" alt="插件设置" width="360" /></td>
-  </tr>
-  <tr>
-    <td align="center">分组展开统计 Codex</td>
-    <td align="center">插件设置</td>
-  </tr>
-</table>
+<summary>详细使用与开发说明</summary>
 
 ## 功能特性
 
@@ -96,25 +61,14 @@ UsageBoard 是原生 macOS 菜单栏应用，以插件方式聚合 API、模型�
 - 插件参数表单由脚本元数据自动生成，支持分段控件、目录和文件选择器；新插件默认不启用，启用前校验必填参数；切换设置栏目保留插件草稿，关闭设置窗口时询问保存、放弃或取消，移除插件需确认。
 - 浅色 / 深色 / 跟随系统主题，切换即时生效；内置插件图标离线可用并随主题切换。
 - 中英文界面；设置输入框支持标准编辑快捷键（⌘Z / ⇧⌘Z / ⌘X / ⌘C / ⌘V / ⌘A）。
-- 支持开机启动；后台每 6 小时检查更新，新版本在弹层顶部以更新图标提示，在非模态面板中下载安装。
+- 支持开机启动。配置更新源后，后台每 6 小时检查更新，新版本在弹层顶部以更新图标提示，在非模态面板中下载安装。
 - 退出时等待配置保存，超过 5 秒取消本次退出，保存完成后可再次退出。
 
 ## 安装
 
-需要 macOS 13.0 或更高版本，以及系统可用的 `python3`（用于执行插件）。
+从 [GitHub Releases](https://github.com/Wang-Kaijun/AIUsageBoard/releases) 下载发行包，解压后将 `AIUsageBoard.app` 放入「应用程序」。也可以运行 `bash scripts/build-local.sh` 从源码构建。
 
-```bash
-brew tap marsmay/usageboard
-brew install --cask usageboard
-```
-
-首次打开如提示"无法验证开发者"，在"系统设置 → 隐私与安全性"中点击"仍要打开"，或执行：
-
-```bash
-xattr -cr /Applications/UsageBoard.app
-```
-
-安装后在"设置 → 插件"中添加需要的插件并启用。
+安装后，在「设置 → 插件」中添加并启用需要的插件。
 
 ## 内置插件
 
@@ -173,7 +127,7 @@ Claude classifier 统计无需接收服务：使用 `AUTOMODE_DECISION_LOG=1 cla
 
 ### 参数元数据
 
-在脚本前 80 行内放入完整的 `UsageBoardPlugin` JSON 注释块（含结束标记），UsageBoard 据此生成设置表单：
+在脚本前 80 行内放入完整的 `UsageBoardPlugin` JSON 注释块（含结束标记），AIUsageBoard 据此生成设置表单：
 
 ```python
 #!/usr/bin/env python3
@@ -294,7 +248,7 @@ if __name__ == "__main__":
 
 `icon` 兼容 HTTP(S) URL、绝对路径、`file://` URL 和资源相对路径；相对路径以 app 的 `Contents/Resources/` 为根（开发时以当前目录 `Resources/` 为根），`icons/light/` 路径在深色主题下优先加载同名 `icons/dark/` 文件，缺失回退 light，加载失败显示名称首字母占位。远程图标限制为 2 MiB、10 秒无进展超时和 20 秒总时限（仅传输字节，不含解码后像素内存），超量或失败保留占位图。
 
-更新替换和语言重启脚本的错误日志位于 `~/Library/Logs/UsageBoard/relauncher.log`，可用于排查退出后未重新打开等问题。
+更新替换和语言重启脚本的错误日志位于 `~/Library/Logs/AIUsageBoard/relauncher.log`，可用于排查退出后未重新打开等问题。
 
 ## 配置文件
 
@@ -355,48 +309,45 @@ swift build                                 # Debug 构建
 swift test                                  # Swift 测试
 python3 -m unittest discover -s Tests/PluginTests -q      # 插件测试（使用临时数据与网络替身，不需要真实凭据）
 swift build -c release                      # Release 构建
-bash scripts/build.sh                       # 本地构建、签名并启动 dist/UsageBoard.app
+bash scripts/build.sh                       # 本地构建、签名并启动 dist/AIUsageBoard.app
 ```
 
-`scripts/build.sh` 会停止运行中的 UsageBoard，构建 release，复制二进制、内置插件、帮助文档和图标到 `dist/UsageBoard.app`，注入更新检查 URL（可用 `UB_UPDATE_CHECK_URL` 覆盖），ad-hoc 签名后启动。
+`scripts/build-local.sh` 只构建并签名 `dist/AIUsageBoard.app`。`scripts/build.sh` 先等待正在运行的新应用退出，打包后启动。两个脚本默认使用版本 `2.0.0`，并支持通过第一个参数指定版本。可用 `UB_UPDATE_CHECK_URL` 配置更新源。
 
 ## 发布
 
-发布脚本直接上传服务器，仅在确定发布时运行。建议核对最近 tag 并显式传入版本（省略时递增本地 bundle 的 patch）：
+在本地打包应用、发行压缩包和更新清单。
 
-```text
-bash scripts/release.sh <version> "<release notes>"
+```sh
+bash scripts/release.sh 2.0.0 "<更新说明>"
 ```
 
-发布前根据提交记录整理不超过五条的中文更新日志，每条使用 `序号. 内容；`，以真实换行分隔，并显式传入脚本。更新日志面向用户，使用简洁、易懂的语言，重点说明功能变化、体验改善和问题修复；不要直接照搬提交信息或罗列实现细节，仅在涉及用户操作或兼容性影响时补充必要说明。
-
-脚本完成 release 构建、写入版本与 build 号、复制资源、签名、生成 `UsageBoard-<version>.zip` 和 `version.json`（含 `updatedAt`、`latestVersion`、`latestBuild`、`downloadURL`、`notes`；更新说明缺省时取最近 tag 到 HEAD 的提交），生成新 ZIP 前删除本地 `dist/UsageBoard-*.zip`；上传服务器后按修改时间保留最近三个 ZIP（不按语义版本排序）。
-
-脚本不创建或推送 Git tag、不发布 GitHub Release、不更新 Homebrew cask；完整发布需另行完成这些步骤，并核对各渠道版本与 zip SHA-256 一致。发布前先停止旧 UsageBoard 实例；与 build.sh 不同，release.sh 不负责停止或启动应用。
+省略版本参数时，脚本使用项目的默认版本 `2.0.0`。产物为 `dist/AIUsageBoard-2.0.0.zip` 和 `dist/version.json`。发行包对应 [AIUsageBoard 的 GitHub Releases](https://github.com/Wang-Kaijun/AIUsageBoard/releases)。发行说明可以作为第二个参数传入，省略时取最近的 Git 标签之后的提交记录。
 
 ## 项目结构
 
 ```text
 Sources/
-  UsageBoardCore/       配置、模型、插件执行、缓存、更新等核心逻辑
-  UsageBoardApp/        SwiftUI + AppKit macOS app
+  AIUsageBoardCore/       配置、模型、插件执行、缓存、更新等核心逻辑
+  AIUsageBoardApp/        SwiftUI + AppKit macOS app
 Tests/
-  UsageBoardTests/      Core XCTest
-  UsageBoardAppTests/   Store、主题、语言、图标与布局 XCTest
+  AIUsageBoardTests/      Core XCTest
+  AIUsageBoardAppTests/   Store、主题、语言、图标与布局 XCTest
   PluginTests/          Python 插件测试
   ScriptTests/          隔离的发布脚本测试
 Resources/
   BundledPlugins/       内置 Python 插件
   icons/                插件 light/dark 本地图标
   PluginAuthoringGuide.html
-  UsageBoard.icns
+  AIUsageBoard.icns
 scripts/
+  build-local.sh        本地构建和签名
   build.sh              本地构建、签名、启动
-  release.sh            服务器发布脚本
+  release.sh            本地发行包和更新清单
   _package_common.sh    build/release 共用打包逻辑
 website/                项目主页静态文件
 dist/
-  UsageBoard.app        本地测试 app bundle
+  AIUsageBoard.app        本地测试 app bundle
 ```
 
 开发分层、数据流与验证规范见 [架构说明](docs/architecture.md)。

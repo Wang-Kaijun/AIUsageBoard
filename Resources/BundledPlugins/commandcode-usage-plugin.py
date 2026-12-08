@@ -63,7 +63,7 @@ def fetch_billing(api_key: str, resource: str, timeout: float) -> dict[str, Any]
         "Authorization": f"Bearer {api_key}",
         "x-api-key": api_key,
         "Accept": "application/json",
-        "User-Agent": "UsageBoard",
+        "User-Agent": "AIUsageBoard",
     }, timeout=timeout)
     if not isinstance(payload, dict):
         raise ValueError("Invalid billing response")

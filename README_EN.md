@@ -1,15 +1,15 @@
-# UsageBoard Local
+# AIUsageBoard
 
-[中文](README.md) · [Upstream UsageBoard v1.0.13](https://github.com/marsmay/UsageBoard/tree/v1.0.13)
+[中文](README.md) · [Upstream UsageBoard v1.0.13](https://github.com/marsmay/UsageBoard/tree/v1.0.13) · [Project repository](https://github.com/Wang-Kaijun/AIUsageBoard)
 
-A macOS menu bar app for AI subscription quotas, balances and reset times.
+AIUsageBoard 2.0.0 builds on UsageBoard to show AI subscription quotas, balances, and reset times in the macOS menu bar.
 
-## Local edition interface
+## Interface
 
 <table>
   <tr>
-    <td><img src="Screenshots/local-dashboard-light.png" alt="UsageBoard Local grouped dashboard in light mode" width="420" /></td>
-    <td><img src="Screenshots/local-dashboard-dark.png" alt="UsageBoard Local grouped dashboard in dark mode" width="420" /></td>
+    <td><img src="website/assets/dashboard-light.png" alt="AIUsageBoard grouped dashboard in light mode" width="420" /></td>
+    <td><img src="website/assets/dashboard-dark.png" alt="AIUsageBoard grouped dashboard in dark mode" width="420" /></td>
   </tr>
   <tr>
     <td align="center">Light mode</td>
@@ -39,7 +39,7 @@ Use macOS 13 or later, a Swift 6.2 or newer toolchain, and Python 3 for plugins.
 bash scripts/build-local.sh
 ```
 
-Copy `dist/UsageBoard Local.app` to Applications and open it. This build uses the existing configuration under `~/Library/Application Support/UsageBoard/`. The script builds and ad-hoc signs the local app. The upstream update feed is disabled by default for this build.
+Copy `dist/AIUsageBoard.app` to Applications and open it. This build uses the existing configuration under `~/Library/Application Support/UsageBoard/`. The script builds and ad-hoc signs the app locally. Use `UB_UPDATE_CHECK_URL` to configure an update feed.
 
 The local app includes Gemini, Antigravity, Grok Build and Grok Bot. After launching it, go to Settings → Plugins and choose Open Plugins Folder to find the scripts and the Gemini sign-in launcher. Use the plus button to add the plugins you want. [Plugin guide](Plugins/README.md)
 
@@ -49,42 +49,7 @@ swift test
 ```
 
 <details>
-<summary>Original v1.0.13 documentation, screenshots and plugin protocol</summary>
-
-# UsageBoard
-
-**[中文](README.md)** · [Homepage](https://usageboard.may.ltd/)
-
-UsageBoard is a native macOS menu bar app that aggregates quotas, balances, and local usage statistics from APIs, model services, and search services via plugins. The app periodically executes plugins, parses their stdout JSON, and renders usage as progress bars and charts.
-
-## Screenshots
-
-<table>
-  <tr>
-    <td><img src="Screenshots/tabs-claude.jpg" alt="Claude Tab" width="360" /></td>
-    <td><img src="Screenshots/tabs-codex.jpg" alt="Codex Tab" width="360" /></td>
-  </tr>
-  <tr>
-    <td align="center">Claude Tab</td>
-    <td align="center">Codex Tab</td>
-  </tr>
-  <tr>
-    <td><img src="Screenshots/grouped.jpg" alt="Grouped View" width="360" /></td>
-    <td><img src="Screenshots/grouped-glm.jpg" alt="GLM Chart" width="360" /></td>
-  </tr>
-  <tr>
-    <td align="center">Grouped View</td>
-    <td align="center">Grouped — GLM Chart</td>
-  </tr>
-  <tr>
-    <td><img src="Screenshots/grouped-codex.jpg" alt="Codex Chart" width="360" /></td>
-    <td><img src="Screenshots/settings.jpg" alt="Settings" width="360" /></td>
-  </tr>
-  <tr>
-    <td align="center">Grouped — Codex Chart</td>
-    <td align="center">Plugin Settings</td>
-  </tr>
-</table>
+<summary>Usage and development guide</summary>
 
 ## Features
 
@@ -96,25 +61,14 @@ UsageBoard is a native macOS menu bar app that aggregates quotas, balances, and 
 - Settings forms are generated from script metadata, including segmented controls and directory/file pickers; new plugins are disabled by default and required parameters are validated before enabling. Plugin drafts survive settings tab changes; closing settings offers Save, Discard, or Cancel, and removing a plugin requires confirmation.
 - Light, dark, or system theme applied immediately; bundled plugin icons work offline and follow the theme.
 - Chinese and English UI; settings fields support standard editing shortcuts (⌘Z / ⇧⌘Z / ⌘X / ⌘C / ⌘V / ⌘A).
-- Optional launch at login; background update checks every 6 hours, with an update icon at the top of the popover for new versions and a non-modal panel for download and installation.
+- Optional launch at login. A configured update feed is checked every 6 hours, with an update icon at the top of the popover for new versions and a non-modal panel for download and installation.
 - Quitting waits for pending configuration saves; if saving takes longer than 5 seconds, the quit is cancelled and can be retried once saving completes.
 
 ## Installation
 
-Requires macOS 13.0 or later and a system-available `python3` (used to execute plugins).
+Download the archive from [GitHub Releases](https://github.com/Wang-Kaijun/AIUsageBoard/releases), then move `AIUsageBoard.app` to Applications. You can also run `bash scripts/build-local.sh` to build from source.
 
-```bash
-brew tap marsmay/usageboard
-brew install --cask usageboard
-```
-
-On first launch, macOS may show a "cannot verify developer" warning. Open **System Settings → Privacy & Security** and click **Open Anyway**, or run:
-
-```bash
-xattr -cr /Applications/UsageBoard.app
-```
-
-After installation, add and enable the plugins you need under **Settings → Plugins**.
+Add and enable the plugins you need in **Settings → Plugins**.
 
 ## Bundled Plugins
 
@@ -173,7 +127,7 @@ See the [Plugin Authoring Guide](Resources/PluginAuthoringGuide.html) (bundled w
 
 ### Parameter Metadata
 
-Place the complete `UsageBoardPlugin` JSON comment block, including its closing marker, within the first 80 lines of the script. UsageBoard reads it and generates a settings form:
+Place the complete `UsageBoardPlugin` JSON comment block, including its closing marker, within the first 80 lines of the script. AIUsageBoard reads it and generates a settings form:
 
 ```python
 #!/usr/bin/env python3
@@ -294,7 +248,7 @@ On launch, the app creates symlinks in `plugins/` for bundled plugins (excluding
 
 `icon` accepts HTTP(S) URLs, absolute file paths, `file://` URLs, and resource-relative paths. Relative paths resolve against the app bundle's `Contents/Resources/` (or the current directory's `Resources/` during development); for `icons/light/` paths, dark mode prefers a same-name `icons/dark/` file and falls back to light, and load failures show the name's initial. Remote icons are limited to 2 MiB with a 10-second inactivity timeout and a 20-second total timeout (transfer bytes only — not decoded pixel memory); oversized or failed loads keep the placeholder.
 
-Update replacement and language-restart scripts write errors to `~/Library/Logs/UsageBoard/relauncher.log`, which can help diagnose failures to reopen after quitting.
+Update replacement and language-restart scripts write errors to `~/Library/Logs/AIUsageBoard/relauncher.log`, which can help diagnose failures to reopen after quitting.
 
 ## Configuration
 
@@ -355,48 +309,45 @@ swift build                                 # Debug build
 swift test                                  # Swift tests
 python3 -m unittest discover -s Tests/PluginTests -q      # Plugin tests (uses temporary data and network doubles — no real credentials)
 swift build -c release                      # Release build
-bash scripts/build.sh                       # Build, sign, and launch dist/UsageBoard.app locally
+bash scripts/build.sh                       # Build, sign, and launch dist/AIUsageBoard.app locally
 ```
 
-`scripts/build.sh` stops any running UsageBoard instance, builds a release, copies the binary, bundled plugins, help document, and icons into `dist/UsageBoard.app`, injects the update check URL (overridable via `UB_UPDATE_CHECK_URL`), performs ad-hoc signing, and launches the app.
+`scripts/build-local.sh` builds and signs `dist/AIUsageBoard.app`. `scripts/build.sh` waits for the running app to exit, then builds and launches the new bundle. Both scripts default to `2.0.0` and accept a version as the first argument. Set `UB_UPDATE_CHECK_URL` to configure an update feed.
 
 ## Release
 
-The release script uploads directly to the server — run it only when publishing. Check the latest tag and pass the intended version explicitly (without a version argument it increments the local bundle's patch version):
+Build the application, release archive, and update manifest locally.
 
-```text
-bash scripts/release.sh <version> "<release notes>"
+```sh
+bash scripts/release.sh 2.0.0 "<release notes>"
 ```
 
-Before publishing, use the commit history to prepare up to five release notes in Chinese, format each as `1. Description；`, separate them with actual newlines, and pass them explicitly to the script. Use concise, plain language focused on feature changes, usability improvements, and bug fixes. Do not copy commit messages or list implementation details; include technical information only when users need to take action or understand a compatibility impact.
-
-The script builds a release, writes the version and build number, copies resources, signs, generates `UsageBoard-<version>.zip` and `version.json` (with `updatedAt`, `latestVersion`, `latestBuild`, `downloadURL`, `notes`; release notes default to commits since the last tag), deletes existing local `dist/UsageBoard-*.zip` files before creating the new ZIP, uploads to the server, and retains the three most recently modified remote ZIPs (not the three highest semantic versions).
-
-It does not create or push Git tags, publish GitHub Releases, or update the Homebrew cask — complete those steps separately and verify matching versions and zip SHA-256 values across channels. Stop the existing UsageBoard instance before publishing; unlike build.sh, release.sh does not stop or launch the app.
+The default version is `2.0.0`. The script creates `dist/AIUsageBoard-2.0.0.zip` and `dist/version.json`. The download link targets [AIUsageBoard on GitHub Releases](https://github.com/Wang-Kaijun/AIUsageBoard/releases). Pass release notes as the second argument or use the commits since the nearest Git tag.
 
 ## Project Structure
 
 ```text
 Sources/
-  UsageBoardCore/       Config, models, plugin execution, cache, updates, and core logic
-  UsageBoardApp/        SwiftUI + AppKit macOS app
+  AIUsageBoardCore/       Config, models, plugin execution, cache, updates, and core logic
+  AIUsageBoardApp/        SwiftUI + AppKit macOS app
 Tests/
-  UsageBoardTests/      Core XCTest
-  UsageBoardAppTests/   Store, theme, language, icon, and layout XCTest
+  AIUsageBoardTests/      Core XCTest
+  AIUsageBoardAppTests/   Store, theme, language, icon, and layout XCTest
   PluginTests/          Python plugin tests
   ScriptTests/          Isolated release-script tests
 Resources/
   BundledPlugins/       Bundled Python plugins
   icons/                Local light/dark plugin icons
   PluginAuthoringGuide.html
-  UsageBoard.icns
+  AIUsageBoard.icns
 scripts/
+  build-local.sh        Local package and signature
   build.sh              Local build, sign, and launch
-  release.sh            Server release script
+  release.sh            Local release archive and update manifest
   _package_common.sh    Shared packaging logic for build/release
 website/                Project homepage static files
 dist/
-  UsageBoard.app        Local test app bundle
+  AIUsageBoard.app        Local test app bundle
 ```
 
 See the [architecture guide](docs/architecture.md) for layering, data flow, and validation.

@@ -1,4 +1,4 @@
-"""Shared output and error handling for the UsageBoard quota plugins."""
+"""Shared output and error handling for the AIUsageBoard quota plugins."""
 
 from argparse import ArgumentParser
 from datetime import datetime, timezone
@@ -60,8 +60,8 @@ def quota_item(key, name, used, limit=100, reset=None, style="percent"):
 
 def cached_snapshot(script, params=None):
     base = Path.home() / "Library/Application Support/UsageBoard"
-    no_snapshot = QuotaError("还没有此插件的成功快照。请在 UsageBoard 中刷新一次。",
-                             "No successful snapshot for this plugin yet. Refresh it once in UsageBoard.")
+    no_snapshot = QuotaError("还没有此插件的成功快照。请在 AIUsageBoard 中刷新一次。",
+                             "No successful snapshot for this plugin yet. Refresh it once in AIUsageBoard.")
     try:
         entries = json.loads((base / "config.json").read_bytes())["plugins"]
         paths = {script.resolve(), (base / "plugins" / script.name).resolve()}
@@ -75,8 +75,8 @@ def cached_snapshot(script, params=None):
         if not matches:
             raise no_snapshot
         if len(matches) > 1:
-            raise QuotaError("此脚本登记了多个实例。请在 UsageBoard 中查看相应账号的卡片。",
-                             "This script has multiple registered instances. Check the intended account in UsageBoard.")
+            raise QuotaError("此脚本登记了多个实例。请在 AIUsageBoard 中查看相应账号的卡片。",
+                             "This script has multiple registered instances. Check the intended account in AIUsageBoard.")
         state_id = str(UUID(matches[0]["stateID"])).upper()
         snapshot = json.loads((base / "states" / (state_id + ".json")).read_bytes())
     except FileNotFoundError:

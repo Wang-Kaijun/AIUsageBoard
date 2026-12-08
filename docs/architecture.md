@@ -1,10 +1,10 @@
-# UsageBoard 架构说明与开发规范
+# AIUsageBoard 架构说明与开发规范
 
 本文以当前 `Package.swift`、`Sources/`、内置插件和构建脚本为依据。用户功能与配置示例见 [README](../README.md)，插件完整协议见 [插件编写说明](../Resources/PluginAuthoringGuide.html)。
 
 ## 1. 项目与代码组织
 
-UsageBoard 是 macOS 菜单栏应用，通过外部插件聚合服务配额、账户余额和本地 token 统计。主程序负责配置、调度、缓存和展示，插件负责获取数据。
+AIUsageBoard 是 macOS 菜单栏应用，通过外部插件聚合服务配额、账户余额和本地 token 统计。主程序负责配置、调度、缓存和展示，插件负责获取数据。
 
 - 运行平台：macOS 13+；Python 插件通过可用的 `python3` 执行。
 - 构建：Swift Package Manager，最低 Swift tools version 为 6.3，Swift language mode 为 6。
@@ -13,30 +13,30 @@ UsageBoard 是 macOS 菜单栏应用，通过外部插件聚合服务配额、�
 
 | 位置 | 职责 |
 | --- | --- |
-| `Sources/UsageBoardCore/` | 配置与输出模型、JSON 编解码、插件执行与元数据解析、缓存、更新和重启 |
-| `Sources/UsageBoardApp/UsageBoardApp.swift` | App 入口、AppDelegate、菜单栏、popover 与设置窗口生命周期 |
-| `Sources/UsageBoardApp/UsageBoardStore.swift` | 主状态、配置写入、插件调度、刷新、更新与开机启动 |
-| `Sources/UsageBoardApp/AppTheme.swift` | Core 的 AppTheme 到 NSAppearance 的映射 |
-| `Sources/UsageBoardApp/AppLocalization.swift` | 中英文固定文案 |
-| `Sources/UsageBoardApp/AppMenu.swift` / `UpdatePrompt.swift` | 应用/编辑/窗口菜单；更新提示非模态面板 |
-| `Sources/UsageBoardApp/Dashboard/` | 分组/标签页、用量行、统计图与滚动布局 |
-| `Sources/UsageBoardApp/Settings/` | 通用、插件、关于三页，插件编辑草稿和参数表单 |
-| `Sources/UsageBoardApp/DesignSystem/` | 视觉 token、应用/品牌图标、倒计时和套餐徽章 |
-| `Tests/UsageBoardTests/` | Core XCTest |
-| `Tests/UsageBoardAppTests/` | Store 调度、主题、语言提示、图标、popover 与图表 XCTest |
+| `Sources/AIUsageBoardCore/` | 配置与输出模型、JSON 编解码、插件执行与元数据解析、缓存、更新和重启 |
+| `Sources/AIUsageBoardApp/AIUsageBoardApp.swift` | App 入口、AppDelegate、菜单栏、popover 与设置窗口生命周期 |
+| `Sources/AIUsageBoardApp/AIUsageBoardStore.swift` | 主状态、配置写入、插件调度、刷新、更新与开机启动 |
+| `Sources/AIUsageBoardApp/AppTheme.swift` | Core 的 AppTheme 到 NSAppearance 的映射 |
+| `Sources/AIUsageBoardApp/AppLocalization.swift` | 中英文固定文案 |
+| `Sources/AIUsageBoardApp/AppMenu.swift` / `UpdatePrompt.swift` | 应用/编辑/窗口菜单；更新提示非模态面板 |
+| `Sources/AIUsageBoardApp/Dashboard/` | 分组/标签页、用量行、统计图与滚动布局 |
+| `Sources/AIUsageBoardApp/Settings/` | 通用、插件、关于三页，插件编辑草稿和参数表单 |
+| `Sources/AIUsageBoardApp/DesignSystem/` | 视觉 token、应用/品牌图标、倒计时和套餐徽章 |
+| `Tests/AIUsageBoardTests/` | Core XCTest |
+| `Tests/AIUsageBoardAppTests/` | Store 调度、主题、语言提示、图标、popover 与图表 XCTest |
 | `Tests/PluginTests/` | 内置插件、公共缓存和错误分类、解释器兼容性测试 |
 | `Tests/ScriptTests/` | 打包与发布脚本的隔离 bash 测试 |
 | `Resources/BundledPlugins/` | 八个 Python 插件和 `_common.py` |
 | `Resources/icons/` | light/dark 插件 PNG，来源与哈希见目录内 README |
 | `Resources/PluginAuthoringGuide.html` | 随 app 打包的插件协议说明 |
-| `Resources/UsageBoard.icns` | 应用图标 |
-| `scripts/build.sh` / `scripts/release.sh` | 本地打包启动 / 服务器发布 |
+| `Resources/AIUsageBoard.icns` | 应用图标 |
+| `scripts/build.sh` / `scripts/release.sh` | 本地打包启动 / 生成发行包 |
 | `website/` | 项目主页静态文件（HTML、截图与图标素材） |
 | `dist/` | 生成的 app、ZIP 和更新 metadata，不手工修改 |
 
 ## 2. 依赖边界
 
-依赖方向为 `UsageBoardApp → UsageBoardCore`。Python 插件是独立进程，通过命令行参数和 stdout JSON 与主程序交互。
+依赖方向为 `AIUsageBoardApp → AIUsageBoardCore`。Python 插件是独立进程，通过命令行参数和 stdout JSON 与主程序交互。
 
 | 层 | 允许依赖与边界 |
 | --- | --- |
@@ -71,7 +71,7 @@ Core 模型按主题拆分：`AppConfiguration.swift`、`PluginConfiguration.swi
 | `states/` | PluginStateStore 的成功快照缓存，包含 updatedAt、items、badge、badgeColor、chart、credits |
 | `plugin-caches/` | GLM 默认统计缓存，按 API key 的哈希前缀区分；与 Store 快照缓存独立 |
 
-重启脚本另将 stderr 追加到 `~/Library/Logs/UsageBoard/relauncher.log`；语言重启和在线更新共用该日志位置。
+重启脚本另将 stderr 追加到 `~/Library/Logs/AIUsageBoard/relauncher.log`；语言重启和在线更新共用该日志位置。
 
 ### 3.2 配置与快照缓存
 
@@ -99,7 +99,7 @@ Codex 优先使用累计 `total_tokens` 的正增量；缺少该字段时使用 
 
 ## 4. Store 生命周期与数据流
 
-`UsageBoardStore` 是 AppDelegate 持有的 `@MainActor ObservableObject`。配置、快照、下次刷新时间、更新状态和错误驱动 View。
+`AIUsageBoardStore` 是 AppDelegate 持有的 `@MainActor ObservableObject`。配置、快照、下次刷新时间、更新状态和错误驱动 View。
 
 初始化顺序：
 
@@ -214,14 +214,14 @@ BrandTile 接受 HTTP(S)、绝对文件路径、file URL 和资源相对路径�
 在线更新由 Store 组装三步：
 
 1. UpdateChecker 从 Info.plist 的 UBUpdateCheckURL 获取 version.json，按点分整数比较版本（缺段补零，不是完整 SemVer 预发布规则）；版本号相同时若服务器 `latestBuild` 与本地 CFBundleVersion 均可用，且服务器 build 更高，同样判定为有更新。
-2. UpdateDownloader 用独立 URLSession 下载 ZIP，接收过程中限制为 64 MiB，请求无进展超时 60 秒、资源总时限 300 秒；失败或取消清理临时 ZIP。成功后用 ditto 解压；校验顶层唯一 UsageBoard.app、应用标识、APPL 类型、期望版本、期望 build（声明 latestBuild 时包内 CFBundleVersion 必须一致，拒绝同版本旧包被反复安装）和包内可执行普通文件。
+2. UpdateDownloader 用独立 URLSession 下载 ZIP，接收过程中限制为 64 MiB，请求无进展超时 60 秒、资源总时限 300 秒；失败或取消清理临时 ZIP。成功后用 ditto 解压；校验顶层唯一 AIUsageBoard.app、应用标识、APPL 类型、期望版本、期望 build（声明 latestBuild 时包内 CFBundleVersion 必须一致，拒绝同版本旧包被反复安装）和包内可执行普通文件。
 3. AppRelauncher 在目标目录暂存并签名新 app；旧进程退出后备份旧 app、替换并启动。移动或启动命令失败恢复旧 app，成功后清理备份。
 
 检查和下载要求 HTTPS、无 URL 用户凭据以及成功 HTTP 状态，重定向最终 URL 也校验。Store 分别维护检查/安装忙碌状态。回滚判断基于脚本命令退出状态，不等于新 app 启动后的健康检查。当前下载限制不构成解压配额；仍未实施解压过程体积上限或独立发布者认证，发布及替换继续使用 ad-hoc 签名。
 
-`scripts/build.sh` 与 `scripts/release.sh` 的 Info.plist 创建、版本格式校验（2–3 段点分整数，非法退出）、资源复制、更新 URL 注入与 codesign 签名校验共用 `scripts/_package_common.sh`。build.sh 每 0.2 秒检查旧实例是否退出，最多等待 10 秒，超时中止而不覆盖运行中的 bundle；退出后构建 release 并启动；默认保留已有版本，首次创建 bundle 使用 0.1.0，也可用第一个参数指定版本；build 号每次按分钟重算，同一分钟内可能相同，可用 APP_BUILD 覆盖；同版本重发必须核对 build 高于已发布值。build.sh 在编译前写入版本/build，编译失败后可能留下旧二进制与新元数据；release.sh 则在编译成功后写入。两脚本均可用 UB_UPDATE_CHECK_URL 覆盖检查地址。
+`scripts/build-local.sh`、`scripts/build.sh` 和 `scripts/release.sh` 共用 `scripts/_package_common.sh`，默认将应用打包为 `AIUsageBoard.app`，版本为 `2.0.0`。构建成功后写入版本和 build 号，再复制资源、签名并校验。build 号按 UTC 分钟生成，可用 `APP_BUILD` 覆盖。默认构建使用空更新源，可通过 `UB_UPDATE_CHECK_URL` 配置。`build.sh` 先等待正在运行的应用退出，完成后启动新应用。
 
-`scripts/release.sh` 直接上传服务器：显式版本优先，否则递增本地 bundle 版本的 patch；build 号默认取 UTC `%y%j%H%M`（年+年积日+时+分），可用 APP_BUILD 覆盖。脚本会尝试 `git fetch --tags`（失败忽略）；更新说明使用第二个参数，否则取按版本排序最高的本地 tag 到 HEAD 的提交。目标版本及 build 号在 Swift 构建成功后才写入 bundle，构建失败保留已有版本和二进制；更新说明使用 printf 传入 JSON 转义，保留选项样式文本、反斜线和换行。它在生成新 ZIP 前删除本地 `dist/UsageBoard-*.zip`，生成 version.json（含 `updatedAt`、`latestVersion`、`latestBuild`、`downloadURL`、`notes`），上传后按修改时间保留远端最近三个 ZIP（不按语义版本排序），不会创建/推送 Git tag、发布 GitHub Release 或更新 Homebrew。完整发布需另行完成这些渠道并核对同一 ZIP 的 SHA-256；上传和各渠道发布不是原子事务，脚本没有失败自动回滚；部分失败后需先核对远端 ZIP 和 metadata 的实际状态。操作步骤见 README 和项目指引。关于页显示 `版本 (build)` 供核对。
+`scripts/release.sh` 在本地生成 `AIUsageBoard-<version>.zip` 和 `version.json`。更新清单的下载地址指向 `Wang-Kaijun/AIUsageBoard` 的 GitHub Release。说明来自第二个参数或最近标签后的提交记录。
 
 ## 8. 验证与维护
 

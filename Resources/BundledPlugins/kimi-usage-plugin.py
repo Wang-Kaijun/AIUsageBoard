@@ -22,7 +22,7 @@
 #   ]
 # }
 # /UsageBoardPlugin
-"""UsageBoard plugin for Kimi Code quota usage."""
+"""AIUsageBoard plugin for Kimi Code quota usage."""
 
 from __future__ import annotations
 

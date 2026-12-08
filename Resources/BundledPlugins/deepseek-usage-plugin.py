@@ -32,7 +32,7 @@
 #   ]
 # }
 # /UsageBoardPlugin
-"""UsageBoard plugin for DeepSeek API balance."""
+"""AIUsageBoard plugin for DeepSeek API balance."""
 
 from __future__ import annotations
 

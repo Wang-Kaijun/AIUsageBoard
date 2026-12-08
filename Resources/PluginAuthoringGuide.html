@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>UsageBoard 插件编写说明</title>
+  <title>AIUsageBoard 插件编写说明</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -108,20 +108,20 @@
 </head>
 <body>
 <main>
-  <h1>UsageBoard 插件编写说明</h1>
-  <p class="lead">插件是一个独立可执行程序，推荐使用 Python 脚本。UsageBoard 会定时执行脚本，读取 stdout 中的 JSON，并把返回的用量项目渲染成进度条。</p>
+  <h1>AIUsageBoard 插件编写说明</h1>
+  <p class="lead">插件是一个独立可执行程序，推荐使用 Python 脚本。AIUsageBoard 会定时执行脚本，读取 stdout 中的 JSON，并把返回的用量项目渲染成进度条。</p>
 
   <h2>基本规则</h2>
   <ul>
     <li>脚本建议使用 <code>#!/usr/bin/env python3</code>。</li>
-    <li>UsageBoard 不通过 shell 执行脚本，会通过 <code>/usr/bin/env python3</code> 运行 <code>.py</code> 文件，其他可执行文件直接运行。执行路径使用实际文件路径，不展开 <code>~</code> 或 shell 表达式。</li>
+    <li>AIUsageBoard 不通过 shell 执行脚本，会通过 <code>/usr/bin/env python3</code> 运行 <code>.py</code> 文件，其他可执行文件直接运行。执行路径使用实际文件路径，不展开 <code>~</code> 或 shell 表达式。</li>
     <li>插件配置参数通过命令行传入，格式为 <code>--usageboard-param KEY=value</code>；空字符串值不传入。<code>secret</code> 仅在设置表单中隐藏输入，仍随其他参数保存到权限为 0600 的 config.json，并以同样的命令行形式传递。</li>
     <li>脚本必须向 stdout 输出一个 JSON 对象。stderr 可用于调试，但不会作为用量数据解析。</li>
     <li>脚本退出码非 0、被 SIGKILL 强制终止或 stdout 不是合法 JSON，都会在对应插件卡片上显示错误；触发执行时限后在 SIGTERM 宽限期内自行退出的进程仍按实际退出码处理，取消始终视为失败。</li>
   </ul>
 
   <h2>声明配置参数</h2>
-  <p>在脚本前 80 行内放入完整的 <code>UsageBoardPlugin</code> JSON 注释块（含结束标记）。UsageBoard 添加插件或刷新元数据时会读取这个注释块，并在设置界面自动生成表单。</p>
+  <p>在脚本前 80 行内放入完整的 <code>UsageBoardPlugin</code> JSON 注释块（含结束标记）。AIUsageBoard 添加插件或刷新元数据时会读取这个注释块，并在设置界面自动生成表单。</p>
 
   <pre><code>#!/usr/bin/env python3
 # UsageBoardPlugin:
@@ -157,7 +157,7 @@
 # }
 # /UsageBoardPlugin</code></pre>
 
-  <p>涉及展示的插件元数据字段支持同级多语言字段，例如 <code>name@zh-Hans</code>、<code>name@en</code>、<code>description@zh-Hans</code>、<code>description@en</code>、<code>label@zh-Hans</code>、<code>label@en</code>、<code>placeholder@zh-Hans</code>、<code>placeholder@en</code>。当前语言对应字段缺失或为空时，UsageBoard 会回退到不带语言后缀的基础字段。</p>
+  <p>涉及展示的插件元数据字段支持同级多语言字段，例如 <code>name@zh-Hans</code>、<code>name@en</code>、<code>description@zh-Hans</code>、<code>description@en</code>、<code>label@zh-Hans</code>、<code>label@en</code>、<code>placeholder@zh-Hans</code>、<code>placeholder@en</code>。当前语言对应字段缺失或为空时，AIUsageBoard 会回退到不带语言后缀的基础字段。</p>
 
   <h3>元数据字段</h3>
   <table>
@@ -252,7 +252,7 @@ def parse_usageboard_params(argv):
 params = parse_usageboard_params(sys.argv[1:])
 api_key = params.get("API_KEY", "")</code></pre>
 
-  <p>UsageBoard 会额外传入当前 app 语言参数：<code>--usageboard-param USAGEBOARD_LANGUAGE=zh-Hans</code> 或 <code>--usageboard-param USAGEBOARD_LANGUAGE=en</code>。脚本应读取这个保留参数，并直接返回对应语言的展示文本。</p>
+  <p>AIUsageBoard 会额外传入当前 app 语言参数：<code>--usageboard-param USAGEBOARD_LANGUAGE=zh-Hans</code> 或 <code>--usageboard-param USAGEBOARD_LANGUAGE=en</code>。脚本应读取这个保留参数，并直接返回对应语言的展示文本。</p>
 
   <h2>返回数据格式</h2>
   <p>默认执行超时为 15 秒；stdout 上限为 8 MiB，stderr 最多保留 64 KiB。超时、取消或 stdout 超限会终止插件进程；Python 执行禁用字节码缓存，避免修改 app 包。退出码非 0 时优先显示 stderr 或退出码错误；退出码为 0 时，非空顶层 <code>error</code> 优先视为失败，即使同时返回成功字段。成功对象必须提供 <code>updatedAt</code> 和 <code>items</code>。</p>

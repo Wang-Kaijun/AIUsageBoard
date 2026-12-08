@@ -1,4 +1,4 @@
-"""Coordinate Claude subscription polls across UsageBoard refresh processes."""
+"""Coordinate Claude subscription polls across AIUsageBoard refresh processes."""
 
 import fcntl
 import hashlib

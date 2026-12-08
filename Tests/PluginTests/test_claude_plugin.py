@@ -181,7 +181,7 @@ class TestFetchOauthUsageErrors(unittest.TestCase):
 
 
 class TestBuildItemsFromOauth(unittest.TestCase):
-    """OAuth usage payload should produce UsageBoard items for five_hour and seven_day."""
+    """OAuth usage payload should produce AIUsageBoard items for five_hour and seven_day."""
 
     def test_produces_two_items_with_correct_fields(self):
         payload = {

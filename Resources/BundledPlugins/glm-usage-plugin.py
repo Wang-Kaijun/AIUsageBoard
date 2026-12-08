@@ -23,7 +23,7 @@
 #   ]
 # }
 # /UsageBoardPlugin
-"""UsageBoard plugin for GLM quota usage."""
+"""AIUsageBoard plugin for GLM quota usage."""
 
 from __future__ import annotations
 

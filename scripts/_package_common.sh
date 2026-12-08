@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
-# build.sh 与 release.sh 的公共打包逻辑。被 source 使用，不独立执行。
-# 调用方需先设置：PROJECT_DIR、DIST_DIR、APP_BUNDLE、PLIST、UPDATE_CHECK_URL、APP_BUILD。
+# 构建脚本共用的打包逻辑，由调用方 source。
+# 调用方设置 PROJECT_DIR，可通过 UB_UPDATE_CHECK_URL 和 APP_BUILD 覆盖默认值。
+APP_NAME="AIUsageBoard"
+APP_ID="io.github.wang-kaijun.aiusageboard"
+APP_REPOSITORY="Wang-Kaijun/AIUsageBoard"
+DEFAULT_VERSION="2.0.0"
 
 # 版本号必须是点分整数（2-3 段），否则在线更新的点分整数比较会失效。
 validate_version() {
@@ -16,13 +20,14 @@ ensure_info_plist() {
     if [ ! -f "$PLIST" ]; then
         mkdir -p "$(dirname "$PLIST")"
         /usr/libexec/PlistBuddy -c "Add :CFBundleDevelopmentRegion string zh_CN" "$PLIST"
-        /usr/libexec/PlistBuddy -c "Add :CFBundleExecutable string UsageBoard" "$PLIST"
-        /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string UsageBoard" "$PLIST"
-        /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string ltd.may.UsageBoard" "$PLIST"
+        /usr/libexec/PlistBuddy -c "Add :CFBundleExecutable string $APP_NAME" "$PLIST"
+        /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string $APP_NAME" "$PLIST"
+        /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string $APP_ID" "$PLIST"
         /usr/libexec/PlistBuddy -c "Add :CFBundleInfoDictionaryVersion string 6.0" "$PLIST"
-        /usr/libexec/PlistBuddy -c "Add :CFBundleName string UsageBoard" "$PLIST"
+        /usr/libexec/PlistBuddy -c "Add :CFBundleName string $APP_NAME" "$PLIST"
+        /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string $APP_NAME" "$PLIST"
         /usr/libexec/PlistBuddy -c "Add :CFBundlePackageType string APPL" "$PLIST"
-        /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string 0.1.0" "$PLIST"
+        /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $DEFAULT_VERSION" "$PLIST"
         /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string 1" "$PLIST"
         /usr/libexec/PlistBuddy -c "Add :LSApplicationCategoryType string 'public.app-category.productivity'" "$PLIST"
         /usr/libexec/PlistBuddy -c "Add :LSMinimumSystemVersion string 13.0" "$PLIST"
@@ -35,9 +40,9 @@ ensure_info_plist() {
 # 最多等待 10 秒；旧实例未退出时中止，避免覆盖仍在运行的 bundle。
 wait_for_app_exit() {
     local waited=0
-    while pgrep -x UsageBoard >/dev/null 2>&1; do
+    while pgrep -x "$APP_NAME" >/dev/null 2>&1; do
         if [ "$waited" -ge 50 ]; then
-            echo "错误: 等待 UsageBoard 退出超时，停止构建" >&2
+            echo "等待 $APP_NAME 退出超时，停止构建" >&2
             return 1
         fi
         sleep 0.2
@@ -47,15 +52,16 @@ wait_for_app_exit() {
 
 # swift build 成功后调用：复制二进制/插件/图标/帮助，注入更新 URL，签名并校验。
 package_app_bundle() {
-    local extra_plugins_dir="${1:-}"
+    local executable="$1"
+    local extra_plugins_dir="$PROJECT_DIR/Plugins"
     local plugin_resources="$APP_BUNDLE/Contents/Resources/Plugins"
 
     echo "打包 app..."
     mkdir -p "$APP_BUNDLE/Contents/MacOS" "$plugin_resources"
-    cp "$PROJECT_DIR/.build/release/UsageBoard" "$APP_BUNDLE/Contents/MacOS/UsageBoard"
+    cp "$executable" "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
     rm -f "$plugin_resources/"*.py
     rm -rf "$plugin_resources/__pycache__"
-    cp "$PROJECT_DIR/Resources/UsageBoard.icns" "$APP_BUNDLE/Contents/Resources/UsageBoard.icns"
+    cp "$PROJECT_DIR/Resources/$APP_NAME.icns" "$APP_BUNDLE/Contents/Resources/$APP_NAME.icns"
     cp "$PROJECT_DIR/Resources/PluginAuthoringGuide.html" "$APP_BUNDLE/Contents/Resources/PluginAuthoringGuide.html"
     if [ -f "$PROJECT_DIR/LICENSE" ]; then
         cp "$PROJECT_DIR/LICENSE" "$APP_BUNDLE/Contents/Resources/LICENSE"
@@ -67,22 +73,38 @@ package_app_bundle() {
             "$PROJECT_DIR/Resources/BundledPlugins/_claude_support/LICENSE" \
             "$plugin_resources/_claude_support/"
     fi
-    if [ -n "$extra_plugins_dir" ]; then
-        cp "$extra_plugins_dir/"*-usage-plugin.py "$extra_plugins_dir/登录 Gemini 账户.command" "$plugin_resources/"
-        mkdir -p "$plugin_resources/usageboard_support"
-        cp "$extra_plugins_dir/usageboard_support/"*.py "$extra_plugins_dir/usageboard_support/"*.js \
-            "$plugin_resources/usageboard_support/"
-    fi
+    cp "$extra_plugins_dir/"*-usage-plugin.py "$extra_plugins_dir/登录 Gemini 账户.command" "$plugin_resources/"
+    mkdir -p "$plugin_resources/usageboard_support"
+    cp "$extra_plugins_dir/usageboard_support/"*.py "$extra_plugins_dir/usageboard_support/"*.js \
+        "$plugin_resources/usageboard_support/"
     rm -rf "$APP_BUNDLE/Contents/Resources/icons"
     mkdir -p "$APP_BUNDLE/Contents/Resources/icons"
     cp -R "$PROJECT_DIR/Resources/icons/." "$APP_BUNDLE/Contents/Resources/icons/"
 
-    if [ -n "$UPDATE_CHECK_URL" ]; then
-        /usr/bin/plutil -replace UBUpdateCheckURL -string "$UPDATE_CHECK_URL" "$PLIST"
+    if [ -n "${UB_UPDATE_CHECK_URL:-}" ]; then
+        /usr/bin/plutil -replace UBUpdateCheckURL -string "$UB_UPDATE_CHECK_URL" "$PLIST"
     else
         /usr/libexec/PlistBuddy -c 'Delete :UBUpdateCheckURL' "$PLIST" 2>/dev/null || true
     fi
 
     codesign --force --deep --sign - "$APP_BUNDLE"
     codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE" 2>&1 | tail -1
+}
+
+build_app_bundle() {
+    local version="$1"
+    local bin_dir
+
+    validate_version "$version"
+    swift build -c release
+    bin_dir=$(swift build -c release --show-bin-path)
+
+    DIST_DIR="$PROJECT_DIR/dist"
+    APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
+    PLIST="$APP_BUNDLE/Contents/Info.plist"
+    APP_BUILD="${APP_BUILD:-$(TZ=UTC date +%y%j%H%M)}"
+    ensure_info_plist
+    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$PLIST"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $APP_BUILD" "$PLIST"
+    package_app_bundle "$bin_dir/$APP_NAME"
 }

@@ -4,29 +4,29 @@
 import PackageDescription
 
 let package = Package(
-    name: "UsageBoard",
+    name: "AIUsageBoard",
     platforms: [
         .macOS(.v13)
     ],
     products: [
-        .executable(name: "UsageBoard", targets: ["UsageBoardApp"]),
-        .library(name: "UsageBoardCore", targets: ["UsageBoardCore"])
+        .executable(name: "AIUsageBoard", targets: ["AIUsageBoardApp"]),
+        .library(name: "AIUsageBoardCore", targets: ["AIUsageBoardCore"])
     ],
     targets: [
         .target(
-            name: "UsageBoardCore"
+            name: "AIUsageBoardCore"
         ),
         .executableTarget(
-            name: "UsageBoardApp",
-            dependencies: ["UsageBoardCore"]
+            name: "AIUsageBoardApp",
+            dependencies: ["AIUsageBoardCore"]
         ),
         .testTarget(
-            name: "UsageBoardTests",
-            dependencies: ["UsageBoardCore"]
+            name: "AIUsageBoardTests",
+            dependencies: ["AIUsageBoardCore"]
         ),
         .testTarget(
-            name: "UsageBoardAppTests",
-            dependencies: ["UsageBoardApp"]
+            name: "AIUsageBoardAppTests",
+            dependencies: ["AIUsageBoardApp"]
         ),
     ],
     swiftLanguageModes: [.v6]

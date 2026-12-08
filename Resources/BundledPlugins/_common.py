@@ -1,4 +1,4 @@
-"""Shared utilities for UsageBoard bundled plugins."""
+"""Shared utilities for AIUsageBoard bundled plugins."""
 from __future__ import annotations
 
 import json

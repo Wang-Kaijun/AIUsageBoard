@@ -25,7 +25,7 @@
 #   ]
 # }
 # /UsageBoardPlugin
-"""UsageBoard plugin for OpenAI Codex CLI quota usage."""
+"""AIUsageBoard plugin for OpenAI Codex CLI quota usage."""
 
 from __future__ import annotations
 

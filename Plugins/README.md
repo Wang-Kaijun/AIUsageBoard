@@ -1,4 +1,4 @@
-# UsageBoard 用量插件
+# AIUsageBoard 用量插件
 
 | 卡片 | 用量来源 | 显示内容 |
 | --- | --- | --- |
@@ -38,7 +38,7 @@ Antigravity 使用 `agy -p /usage --output-format json`。这个命令只查询�
 
 套餐名也可以从 `agy` 状态栏的结构化数据读取。Gemini 和 Antigravity 在核对登录账号后，可以采用 Antigravity IDE 最近保存的当前套餐。Gemini 还会从官方用量页和 Google One 尝试读取套餐。
 
-Grok Build 默认使用「原 Cursor 月度（本机 CLI）」。可以用 `~/.local/bin/cursor-agent status` 检查账号，用 `~/.local/bin/cursor-agent login` 登录。每次刷新在无窗口终端中选择 `cursor-agent` 内置的 `/usage` 命令。卡片沿用 CLI 显示的百分比精度，Auto 对应 Grok Build 模型，API 对应其他模型。CLI 给出重置日期时，卡片显示月和日。它在 UsageBoard 缓存下的专用空目录中运行。
+Grok Build 默认使用「原 Cursor 月度（本机 CLI）」。可以用 `~/.local/bin/cursor-agent status` 检查账号，用 `~/.local/bin/cursor-agent login` 登录。每次刷新在无窗口终端中选择 `cursor-agent` 内置的 `/usage` 命令。卡片沿用 CLI 显示的百分比精度，Auto 对应 Grok Build 模型，API 对应其他模型。CLI 给出重置日期时，卡片显示月和日。它在 AIUsageBoard 缓存下的专用空目录中运行。
 
 如需网页提供的小数百分比和精确重置时间，可以选择「原 Cursor 月度（专用网页）」。使用 The X Subscription 时选择「统一订阅（共享周额度）」。如果旧版设置页仍显示两个选项，点击插件脚本路径旁的「重新加载元数据」，再保存。保存网页来源后，可在终端单独设置 Grok Build 的网页登录。
 
@@ -49,7 +49,7 @@ cd "$HOME/Library/Application Support/UsageBoard/plugins"
 
 ## Grok Bot
 
-Grok Bot 可以直接使用桌面端上次保存的周用量。先在 Grok Bot 打开账号菜单，看到周用量后，回到 UsageBoard 刷新 Grok Bot 卡片即可。插件保留桌面端采样时间。若有多个有效账号缓存，可在插件设置指定对应文件。
+Grok Bot 可以直接使用桌面端上次保存的周用量。先在 Grok Bot 打开账号菜单，看到周用量后，回到 AIUsageBoard 刷新 Grok Bot 卡片即可。插件保留桌面端采样时间。若有多个有效账号缓存，可在插件设置指定对应文件。
 
 查询重置卡时，在插件目录运行下面的命令，用 Grok Bot 使用的账号完成 Cursor 网页登录，然后在专用窗口按 ⌘Q。后续刷新会读取这个网页登录账号的周用量和可用重置卡。网页提供到期时间时，卡片也会显示到期时间。
 
@@ -60,7 +60,7 @@ cd "$HOME/Library/Application Support/UsageBoard/plugins"
 
 ## 从终端读取
 
-读取 UsageBoard 最近一次成功刷新的快照只需要本地文件。JSON 中的 `updatedAt` 保留采样时间。每张卡片的刷新间隔可在 UsageBoard 的插件设置中调整。
+读取 AIUsageBoard 最近一次成功刷新的快照只需要本地文件。JSON 中的 `updatedAt` 保留采样时间。每张卡片的刷新间隔可在 AIUsageBoard 的插件设置中调整。
 
 ```sh
 cd "$HOME/Library/Application Support/UsageBoard/plugins"
@@ -74,13 +74,13 @@ cd "$HOME/Library/Application Support/UsageBoard/plugins"
 
 ## 在另一台 Mac 上安装
 
-1. 打开 UsageBoard Local 后，四个扩展插件脚本、`usageboard_support` 文件夹和 `登录 Gemini 账户.command` 会出现在「打开插件文件夹」指向的目录。手动安装时，将对应脚本和 `usageboard_support` 一起复制到 `~/Library/Application Support/UsageBoard/plugins/`。
-2. 在 UsageBoard「设置 → 插件」中添加需要的 Python 文件，启用后刷新。插件使用 macOS 的 Python 3 标准库。
+1. 打开 AIUsageBoard 后，四个扩展插件脚本、`usageboard_support` 文件夹和 `登录 Gemini 账户.command` 会出现在「打开插件文件夹」指向的目录。手动安装时，将对应脚本和 `usageboard_support` 一起复制到 `~/Library/Application Support/UsageBoard/plugins/`。
+2. 在 AIUsageBoard「设置 → 插件」中添加需要的 Python 文件，启用后刷新。插件使用 macOS 的 Python 3 标准库。
 3. Grok Build 月度 CLI 来源需要支持内置 `/usage` 的 Cursor Agent。选择 Grok Build 网页来源时，使用上面的终端命令设置专用 Chrome。Antigravity 使用已登录的 agy 1.1.11 或以上版本。
 
 ## 官方参考
 
-- 插件协议与设置见 [UsageBoard 插件编写说明](https://github.com/marsmay/UsageBoard/blob/main/Resources/PluginAuthoringGuide.html)。
+- 插件协议与设置见 [AIUsageBoard 插件编写说明](../Resources/PluginAuthoringGuide.html)。
 - Gemini App 的额度规则和用量入口见 [Google 帮助](https://support.google.com/gemini/answer/16275805)。
 - Antigravity 的模型组与周期见 [Google Antigravity 用量命令](https://antigravity.google/docs/cli/commands/usage/)。
 - 新旧 Grok Build 套餐的计量方式见 [Grok 用量与限额](https://grok.com/help/models-and-usage/usage-limits)。

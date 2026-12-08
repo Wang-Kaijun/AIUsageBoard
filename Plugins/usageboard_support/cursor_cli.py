@@ -132,8 +132,8 @@ def monthly_usage(zh):
     try:
         cwd.mkdir(mode=0o700, parents=True, exist_ok=True)
         if cwd.is_symlink() or cwd.stat().st_uid != os.getuid() or cwd.stat().st_mode & 0o077 or any(cwd.iterdir()):
-            raise SourceUnavailable("用量查询需要专用的空目录。请检查 UsageBoard 的 grok-usage-workspace 缓存。",
-                                    "The quota workspace must be private and empty. Check UsageBoard's grok-usage-workspace cache.")
+            raise SourceUnavailable("用量查询需要专用的空目录。请检查 AIUsageBoard 的 grok-usage-workspace 缓存。",
+                                    "The quota workspace must be private and empty. Check AIUsageBoard's grok-usage-workspace cache.")
         return snapshot(usage_panel(cli, cwd, env, deadline), zh)
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
         raise unavailable() from exc

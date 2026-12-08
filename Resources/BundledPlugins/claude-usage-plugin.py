@@ -114,7 +114,7 @@ def _translate(lang):
         "api_401":       {"en": "Credentials expired. Sign in again. (HTTP {code})",   "zh-Hans": "登录凭证已失效，请重新登录 (HTTP {code})"},
         "api_5xx":       {"en": "Service unavailable (HTTP {code})",                        "zh-Hans": "服务暂时不可用 (HTTP {code})"},
         "no_stats_data": {"en": "No stats data available",                                   "zh-Hans": "暂无可用统计数据"},
-        "quota_cache_error": {"en": "Cannot access the Claude quota cache in UsageBoard.", "zh-Hans": "无法读写 UsageBoard 的 Claude 额度缓存"},
+        "quota_cache_error": {"en": "Cannot access the Claude quota cache in AIUsageBoard.", "zh-Hans": "无法读写 AIUsageBoard 的 Claude 额度缓存"},
         "quota_cooldown": {"en": "Rate limited until {when}", "zh-Hans": "限流至 {when}"},
         "quota_checking": {"en": "Checking quota", "zh-Hans": "正在查询额度"},
         "quota_sample": {"en": "{name} (as of {when})", "zh-Hans": "{name}（{when} 记录）"},

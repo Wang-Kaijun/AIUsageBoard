@@ -27,19 +27,20 @@ make_project() {
     local root
     root="$(mktemp -d)"
     mkdir -p "$root/scripts" "$root/bin" \
-        "$root/dist/UsageBoard.app/Contents/MacOS" \
-        "$root/dist/UsageBoard.app/Contents/Resources" \
+        "$root/dist/AIUsageBoard.app/Contents/MacOS" \
+        "$root/dist/AIUsageBoard.app/Contents/Resources" \
         "$root/Resources/BundledPlugins" "$root/Resources/icons/light"
     cp "$RELEASE_SH" "$root/scripts/release.sh"
     cp "$REPO_ROOT/scripts/_package_common.sh" "$root/scripts/_package_common.sh"
+    cp -R "$REPO_ROOT/Plugins" "$root/Plugins"
 
     /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string 1.2.3" \
-        "$root/dist/UsageBoard.app/Contents/Info.plist" >/dev/null
+        "$root/dist/AIUsageBoard.app/Contents/Info.plist" >/dev/null
     /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string 100" \
-        "$root/dist/UsageBoard.app/Contents/Info.plist" >/dev/null
-    echo "old-binary" > "$root/dist/UsageBoard.app/Contents/MacOS/UsageBoard"
+        "$root/dist/AIUsageBoard.app/Contents/Info.plist" >/dev/null
+    echo "old-binary" > "$root/dist/AIUsageBoard.app/Contents/MacOS/AIUsageBoard"
 
-    echo "icns" > "$root/Resources/UsageBoard.icns"
+    echo "icns" > "$root/Resources/AIUsageBoard.icns"
     echo "guide" > "$root/Resources/PluginAuthoringGuide.html"
     echo "# plugin" > "$root/Resources/BundledPlugins/demo.py"
     echo "icon" > "$root/Resources/icons/light/demo.png"
@@ -47,8 +48,12 @@ make_project() {
     if [ "$mode" = "ok" ]; then
         cat > "$root/bin/swift" <<'EOF'
 #!/usr/bin/env bash
-mkdir -p .build/release
-echo "new-binary" > .build/release/UsageBoard
+if [ "${4:-}" = --show-bin-path ]; then
+    printf "%s\n" "$PWD/.build/release"
+else
+    mkdir -p .build/release
+    echo "new-binary" > .build/release/AIUsageBoard
+fi
 EOF
     else
         printf '#!/usr/bin/env bash\nexit 1\n' > "$root/bin/swift"
@@ -73,7 +78,7 @@ plist_get() {
 
 # --- Case 1: build failure must leave the existing bundle untouched ---
 ROOT="$(make_project fail)"
-PLIST="$ROOT/dist/UsageBoard.app/Contents/Info.plist"
+PLIST="$ROOT/dist/AIUsageBoard.app/Contents/Info.plist"
 set +e
 (cd "$ROOT" && PATH="$ROOT/bin:$PATH" bash scripts/release.sh 9.9.9 "notes" >/dev/null 2>&1)
 STATUS=$?
@@ -83,24 +88,27 @@ if [ "$STATUS" -ne 0 ]; then PASS=$((PASS + 1)); else
 fi
 assert_eq "failed build keeps old version" "1.2.3" "$(plist_get CFBundleShortVersionString "$PLIST")"
 assert_eq "failed build keeps old build number" "100" "$(plist_get CFBundleVersion "$PLIST")"
-assert_eq "failed build keeps old binary" "old-binary" "$(cat "$ROOT/dist/UsageBoard.app/Contents/MacOS/UsageBoard")"
+assert_eq "failed build keeps old binary" "old-binary" "$(cat "$ROOT/dist/AIUsageBoard.app/Contents/MacOS/AIUsageBoard")"
 rm -rf "$ROOT"
 
 # --- Case 2: successful build applies the explicit version ---
 ROOT="$(make_project ok)"
-PLIST="$ROOT/dist/UsageBoard.app/Contents/Info.plist"
+PLIST="$ROOT/dist/AIUsageBoard.app/Contents/Info.plist"
 (cd "$ROOT" && PATH="$ROOT/bin:$PATH" bash scripts/release.sh 2.0.0 "1. 测试；" >/dev/null 2>&1)
 assert_eq "explicit version written after build" "2.0.0" "$(plist_get CFBundleShortVersionString "$PLIST")"
-assert_eq "binary replaced on success" "new-binary" "$(cat "$ROOT/dist/UsageBoard.app/Contents/MacOS/UsageBoard")"
+assert_eq "binary replaced on success" "new-binary" "$(cat "$ROOT/dist/AIUsageBoard.app/Contents/MacOS/AIUsageBoard")"
 assert_eq "version.json records explicit version" '"latestVersion":"2.0.0"' \
     "$(grep '"latestVersion"' "$ROOT/dist/version.json" | tr -d ' ,')"
 rm -rf "$ROOT"
 
-# --- Case 3: no argument increments patch of the current version ---
+# --- Case 3: no argument uses the project version and new GitHub URL ---
 ROOT="$(make_project ok)"
-PLIST="$ROOT/dist/UsageBoard.app/Contents/Info.plist"
+PLIST="$ROOT/dist/AIUsageBoard.app/Contents/Info.plist"
 (cd "$ROOT" && PATH="$ROOT/bin:$PATH" bash scripts/release.sh >/dev/null 2>&1)
-assert_eq "auto patch increment" "1.2.4" "$(plist_get CFBundleShortVersionString "$PLIST")"
+assert_eq "project version by default" "2.0.0" "$(plist_get CFBundleShortVersionString "$PLIST")"
+assert_eq "release archive name" "AIUsageBoard-2.0.0.zip" "$(basename "$ROOT"/dist/AIUsageBoard-*.zip)"
+assert_eq "new release download URL" "https://github.com/Wang-Kaijun/AIUsageBoard/releases/download/v2.0.0/AIUsageBoard-2.0.0.zip" \
+    "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["downloadURL"])' "$ROOT/dist/version.json")"
 rm -rf "$ROOT"
 
 # --- Case 4: notes preserve option-like text, backslashes, and newlines ---

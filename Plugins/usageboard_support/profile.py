@@ -26,8 +26,8 @@ def login_needed(site="gemini"):
     if site == "grok-bot":
         return LoginRequired("在插件目录运行 python3 -B -m usageboard_support.login grok-bot，登录 Grok Bot 使用的账号。",
                              "Run python3 -B -m usageboard_support.login grok-bot from the plugins folder.")
-    return LoginRequired("请在 UsageBoard 插件目录运行 python3 -B -m usageboard_support.login grok-build，登录后再刷新。",
-                         "From the UsageBoard plugins folder, run python3 -B -m usageboard_support.login grok-build to sign in.")
+    return LoginRequired("请在 AIUsageBoard 插件目录运行 python3 -B -m usageboard_support.login grok-build，登录后再刷新。",
+                         "From the AIUsageBoard plugins folder, run python3 -B -m usageboard_support.login grok-build to sign in.")
 
 
 def chrome_owns_profile(data):

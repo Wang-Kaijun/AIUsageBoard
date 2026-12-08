@@ -23,7 +23,7 @@
 #   ]
 # }
 # /UsageBoardPlugin
-"""UsageBoard plugin for MiniMax Coding Plan quota usage."""
+"""AIUsageBoard plugin for MiniMax Coding Plan quota usage."""
 
 from __future__ import annotations
 

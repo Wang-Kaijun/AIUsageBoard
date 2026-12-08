@@ -1,4 +1,4 @@
-"""Set up one explicitly selected UsageBoard account."""
+"""Set up one explicitly selected AIUsageBoard account."""
 
 from pathlib import Path
 import argparse
@@ -36,7 +36,7 @@ def destination(name):
     if name == "gemini":
         account = str(params.get("ACCOUNT_INDEX", "")).strip()
         if account and not re.fullmatch(r"[0-9]{1,3}", account):
-            raise ValueError("请先在 UsageBoard 中检查 Google 账号序号。")
+            raise ValueError("请先在 AIUsageBoard 中检查 Google 账号序号。")
         url = "https://gemini.google.com/" + (f"u/{int(account)}/" if account else "") + "usage"
         return "gemini", url, f"ACCOUNT_INDEX={account}"
     view = params.get("PLAN_VIEW", "legacy")
@@ -46,7 +46,7 @@ def destination(name):
         return "editor", None, "PLAN_VIEW=legacy"
     if view == "legacy-web":
         return "legacy", "https://cursor.com/dashboard/spending", "PLAN_VIEW=legacy-web"
-    raise ValueError("请先在 UsageBoard 中选择 Grok Build 套餐。")
+    raise ValueError("请先在 AIUsageBoard 中选择 Grok Build 套餐。")
 
 
 def gemini_gui_owner(data):
@@ -164,7 +164,7 @@ def main(argv=None):
         if name == "gemini":
             print("请在 Finder 中双击「登录 Gemini 账户.command」，或从终端运行它。")
         else:
-            print(f"请在终端从 UsageBoard 插件目录运行 {title} 登录命令。")
+            print(f"请在终端从 AIUsageBoard 插件目录运行 {title} 登录命令。")
         return 2
     try:
         return 0 if sign_in(name, title) else 1

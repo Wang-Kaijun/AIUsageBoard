@@ -22,7 +22,7 @@
 #   ]
 # }
 # /UsageBoardPlugin
-"""UsageBoard plugin for Tavily quota usage."""
+"""AIUsageBoard plugin for Tavily quota usage."""
 
 from __future__ import annotations
 

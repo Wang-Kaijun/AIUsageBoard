@@ -170,7 +170,7 @@ class CommandCodeTests(unittest.TestCase):
         self.assertEqual(captured['url'], 'https://api.commandcode.ai/alpha/billing/credits')
         self.assertEqual(captured['headers']['Authorization'], 'Bearer fake-key')
         self.assertEqual(captured['headers']['x-api-key'], 'fake-key')
-        self.assertEqual(captured['headers']['User-Agent'], 'UsageBoard')
+        self.assertEqual(captured['headers']['User-Agent'], 'AIUsageBoard')
         self.assertEqual(captured['timeout'], 6)
 
         def invalid_fetch_json(url, headers=None, timeout=10.0):
