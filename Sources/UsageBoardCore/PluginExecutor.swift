@@ -54,8 +54,10 @@ public struct PluginExecutor: Sendable {
             return failed(configuration: configuration, displayName: displayName, message: text(.tildePath, language: language))
         }
 
+        let requestedTimeout = configuration.metadata?.executionTimeoutSeconds ?? 0
+        let executionTimeout = requestedTimeout > 0 ? TimeInterval(min(requestedTimeout, 120)) : timeoutSeconds
         let process = Process()
-        process.environment = pluginEnvironment()
+        process.environment = pluginEnvironment(executionTimeout: executionTimeout)
         let executableURL = URL(fileURLWithPath: configuration.executablePath)
         var pluginArguments = pluginParameterArguments(configuration: configuration, language: language)
         if onlineRefresh && configuration.metadata?.supportsOnlineRefresh == true {
@@ -111,7 +113,7 @@ public struct PluginExecutor: Sendable {
         let pluginPid = process.processIdentifier
         let leadsProcessGroup = Darwin.getpgid(pluginPid) == pluginPid
 
-        let deadline = DispatchTime.now() + timeoutSeconds
+        let deadline = DispatchTime.now() + executionTimeout
         var finished = false
         var wasCancelled = false
         while !outputBuffer.exceededLimit {
@@ -202,8 +204,9 @@ public struct PluginExecutor: Sendable {
             .flatMap { ["--usageboard-param", "\($0.key)=\($0.value)"] }
     }
 
-    private func pluginEnvironment() -> [String: String] {
+    private func pluginEnvironment(executionTimeout: TimeInterval) -> [String: String] {
         ProcessInfo.processInfo.environment.merging([
+            "USAGEBOARD_EXECUTION_TIMEOUT_SECONDS": String(executionTimeout),
             "PYTHONIOENCODING": "utf-8",
             "PYTHONDONTWRITEBYTECODE": "1",
             "LANG": "en_US.UTF-8",

@@ -35,4 +35,4 @@ Codex 原图为上游 light PNG（SHA-256：`fcea9ddbaafdca236a8380cef2ecd3342ec
 
 ## 本地版品牌标志
 
-Gemini 的四色星形取自 Gemini.app 的 `logo_gemini_2026`。Antigravity 的彩色标志取自同一应用内的 `AntigravityLogo.bundle`。Grok Build 的单色标志取自 Grok Build.app 的 `trayTemplate@2x.png`，在浅色和深色背景上分别使用深色和浅色。三款标志均保留透明背景，随应用离线提供。
+Gemini 的四色星形取自 Gemini.app 的 `logo_gemini_2026`。Antigravity 的彩色标志取自同一应用内的 `AntigravityLogo.bundle`。Grok Build 和 Grok Bot 的单色标志分别取自各自应用内的 `trayTemplate@2x.png` 和 `brand@2x.png`，在浅色和深色背景上分别使用深色和浅色。Grok Bot 的标志居中放在 96 × 96 像素的画布上。四款标志均保留透明背景，随应用离线提供。

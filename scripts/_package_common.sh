@@ -47,22 +47,31 @@ wait_for_app_exit() {
 
 # swift build 成功后调用：复制二进制/插件/图标/帮助，注入更新 URL，签名并校验。
 package_app_bundle() {
+    local extra_plugins_dir="${1:-}"
+    local plugin_resources="$APP_BUNDLE/Contents/Resources/Plugins"
+
     echo "打包 app..."
-    mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources/Plugins"
+    mkdir -p "$APP_BUNDLE/Contents/MacOS" "$plugin_resources"
     cp "$PROJECT_DIR/.build/release/UsageBoard" "$APP_BUNDLE/Contents/MacOS/UsageBoard"
-    rm -f "$APP_BUNDLE/Contents/Resources/Plugins/"*.py
-    rm -rf "$APP_BUNDLE/Contents/Resources/Plugins/__pycache__"
+    rm -f "$plugin_resources/"*.py
+    rm -rf "$plugin_resources/__pycache__"
     cp "$PROJECT_DIR/Resources/UsageBoard.icns" "$APP_BUNDLE/Contents/Resources/UsageBoard.icns"
     cp "$PROJECT_DIR/Resources/PluginAuthoringGuide.html" "$APP_BUNDLE/Contents/Resources/PluginAuthoringGuide.html"
     if [ -f "$PROJECT_DIR/LICENSE" ]; then
         cp "$PROJECT_DIR/LICENSE" "$APP_BUNDLE/Contents/Resources/LICENSE"
     fi
-    cp "$PROJECT_DIR/Resources/BundledPlugins/"*.py "$APP_BUNDLE/Contents/Resources/Plugins/"
+    cp "$PROJECT_DIR/Resources/BundledPlugins/"*.py "$plugin_resources/"
     if [ -d "$PROJECT_DIR/Resources/BundledPlugins/_claude_support" ]; then
-        mkdir -p "$APP_BUNDLE/Contents/Resources/Plugins/_claude_support"
+        mkdir -p "$plugin_resources/_claude_support"
         cp "$PROJECT_DIR/Resources/BundledPlugins/_claude_support/"*.py \
             "$PROJECT_DIR/Resources/BundledPlugins/_claude_support/LICENSE" \
-            "$APP_BUNDLE/Contents/Resources/Plugins/_claude_support/"
+            "$plugin_resources/_claude_support/"
+    fi
+    if [ -n "$extra_plugins_dir" ]; then
+        cp "$extra_plugins_dir/"*-usage-plugin.py "$extra_plugins_dir/登录 Gemini 账户.command" "$plugin_resources/"
+        mkdir -p "$plugin_resources/usageboard_support"
+        cp "$extra_plugins_dir/usageboard_support/"*.py "$extra_plugins_dir/usageboard_support/"*.js \
+            "$plugin_resources/usageboard_support/"
     fi
     rm -rf "$APP_BUNDLE/Contents/Resources/icons"
     mkdir -p "$APP_BUNDLE/Contents/Resources/icons"

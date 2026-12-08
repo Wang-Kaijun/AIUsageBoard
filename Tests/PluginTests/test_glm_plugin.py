@@ -5,7 +5,7 @@ import json
 import sys
 import tempfile
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
@@ -34,7 +34,7 @@ class TestStatsPeriodNone(unittest.TestCase):
         }
     }
 
-    def _run_main(self, period, cache_side_effect=None, cache_return=None):
+    def _run_main(self, period, cache_side_effect=None, cache_return=None, resets=None, reset_error=None):
         argv = [
             "glm",
             "--usageboard-param", "API_KEY=test-key",
@@ -43,6 +43,7 @@ class TestStatsPeriodNone(unittest.TestCase):
             argv += ["--usageboard-param", f"STAT_PERIOD={period}"]
         with patch.object(sys, "argv", argv), \
              patch.object(plugin, "fetch_limits", return_value=self.LIMITS_PAYLOAD), \
+             patch.object(plugin, "fetch_json", return_value=resets, side_effect=reset_error), \
              patch.object(plugin, "maintain_chart_cache", side_effect=cache_side_effect, return_value=cache_return) as cache_mock, \
              patch("sys.stdout", new_callable=StringIO) as out:
             code = plugin.main()
@@ -68,6 +69,26 @@ class TestStatsPeriodNone(unittest.TestCase):
                 self.assertNotIn("chart", output)
                 history.assert_not_called()
                 cache_mock.assert_not_called()
+
+    def test_shows_four_available_personal_reset_cards(self):
+        now = datetime.now(timezone.utc)
+        valid = int((now + timedelta(days=14)).timestamp() * 1000)
+        expired = int((now - timedelta(minutes=1)).timestamp() * 1000)
+        card = {"available": True, "expireTime": valid}
+        resets = {"data": {
+            "fiveHourResets": [card, card, card, {"available": False, "expireTime": valid}],
+            "weekResets": [card, {"available": True, "expireTime": expired}],
+        }}
+        _, output, _ = self._run_main(None, resets=resets)
+        self.assertEqual([credit["title"] for credit in output["credits"]],
+                         ["5 小时重置卡"] * 3 + ["周重置卡"])
+        self.assertEqual(len({credit["id"] for credit in output["credits"]}), 4)
+        self.assertTrue(all(credit["expiresAt"].endswith("Z") for credit in output["credits"]))
+
+    def test_reset_endpoint_failure_preserves_usage(self):
+        _, output, _ = self._run_main(None, reset_error=TimeoutError)
+        self.assertEqual(output["items"][0]["used"], 42)
+        self.assertNotIn("credits", output)
 
 
 class TestQuotaKind(unittest.TestCase):

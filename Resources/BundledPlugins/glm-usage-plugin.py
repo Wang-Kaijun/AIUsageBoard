@@ -6,9 +6,9 @@
 #   "name@zh-Hans": "智谱",
 #   "name@en": "Zhipu",
 #   "icon": "icons/light/zhipu-color.png",
-#   "description": "查询智谱 / ZAI Coding Plan 额度和重置时间",
-#   "description@zh-Hans": "查询智谱 / ZAI Coding Plan 额度和重置时间",
-#   "description@en": "Query Zhipu / ZAI Coding Plan quotas and reset times",
+#   "description": "查询智谱编程套餐用量、重置时间和个人套餐重置卡",
+#   "description@zh-Hans": "查询智谱编程套餐用量、重置时间和个人套餐重置卡",
+#   "description@en": "Query Zhipu Coding Plan quotas, reset times, and personal plan reset cards",
 #   "supportsCharts": false,
 #   "retiredParameters": ["STAT_PERIOD"],
 #   "parameters": [
@@ -54,6 +54,7 @@ from _common import (  # noqa: E402
 
 
 QUOTA_ENDPOINT = "https://open.bigmodel.cn/api/monitor/usage/quota/limit"
+RESET_CARDS_ENDPOINT = "https://bigmodel.cn/api/biz/customer-package-reset/list?targetType=PERSONAL"
 MODEL_USAGE_ENDPOINT = "https://bigmodel.cn/api/monitor/usage/model-usage"
 CACHE_VERSION = 2
 CACHE_FILENAME_PREFIX = "glm-usage-chart-cache"
@@ -68,6 +69,8 @@ TRANSLATIONS = {
     "five_hour_usage": {"zh-Hans": "5 小时用量", "en": "5-hour usage"},
     "weekly_usage":    {"zh-Hans": "周用量",     "en": "Weekly usage"},
     "mcp_month_usage": {"zh-Hans": "MCP 月用量", "en": "MCP monthly usage"},
+    "five_hour_card":  {"zh-Hans": "5 小时重置卡", "en": "5-hour reset card"},
+    "weekly_card":     {"zh-Hans": "周重置卡", "en": "Weekly reset card"},
     "no_stats_data":   {"zh-Hans": "暂无可用统计数据", "en": "No stats data available"},
     "no_quota_items":  {"zh-Hans": "未获取到配额数据", "en": "No quota data found."},
     "stats_query_failed": {"zh-Hans": "统计数据查询失败", "en": "Failed to query stats data"},
@@ -81,6 +84,39 @@ def fetch_limits(api_key: str) -> dict[str, Any]:
         "Authorization": api_key,
         "Content-Type": "application/json",
     }, timeout=5)
+
+
+def fetch_reset_cards(api_key: str, language: str) -> list[dict[str, Any]]:
+    try:
+        payload = fetch_json(RESET_CARDS_ENDPOINT, headers={"Authorization": api_key}, timeout=3)
+    except (OSError, ValueError):
+        return []
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(data, dict) or payload.get("success") is False:
+        return []
+
+    now = datetime.now(timezone.utc)
+    observed_at = now.isoformat(timespec="seconds").replace("+00:00", "Z")
+    credits = []
+    for window, field, title in (("5h", "fiveHourResets", "five_hour_card"),
+                                 ("week", "weekResets", "weekly_card")):
+        cards = data.get(field)
+        if not isinstance(cards, list):
+            continue
+        for index, card in enumerate(cards):
+            if not isinstance(card, dict) or card.get("available") is not True:
+                continue
+            value = card.get("expireTime")
+            expires = normalize_timestamp(value) if not isinstance(value, bool) else None
+            if expires is not None and expires <= now.timestamp():
+                continue
+            credit = {"id": f"zhipu-reset-{window}-{index}", "title": translate(language, title),
+                      "observedAt": observed_at}
+            if expires is not None:
+                credit["expiresAt"] = datetime.fromtimestamp(expires, timezone.utc).isoformat(
+                    timespec="seconds").replace("+00:00", "Z")
+            credits.append(credit)
+    return sorted(credits, key=lambda credit: ("expiresAt" not in credit, credit.get("expiresAt", "")))
 
 
 def fetch_model_usage(api_key: str, start_time: datetime, end_time: datetime) -> dict[str, Any]:
@@ -162,11 +198,7 @@ def normalize_timestamp(value: Any) -> float | None:
             except ValueError:
                 return None
 
-    if not isinstance(value, (int, float)) or value <= 0:
-        return None
-
-    # 上界拒绝异常巨大的值（如 token 数误入时间字段），fromtimestamp 会抛 OverflowError
-    if value > 4_000_000_000_000:
+    if not isinstance(value, (int, float)) or not 0 < value <= 4_000_000_000_000:
         return None
 
     # GLM docs describe nextResetTime as milliseconds, but accept seconds too
@@ -784,7 +816,7 @@ def main() -> int:
     if not items:
         return failure(translate(language, "no_quota_items"))
 
-    return success(items, badge=badge)
+    return success(items, badge=badge, credits=fetch_reset_cards(api_key, language))
 
 
 if __name__ == "__main__":

@@ -34,10 +34,13 @@ import os
 import sys
 import glob
 import math
+import re
+import shutil
 import subprocess
 import time
 import urllib.error
 from datetime import datetime, timezone, timedelta
+from pathlib import Path
 from urllib import request as urllib_request
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -143,35 +146,69 @@ def load_oauth_token():
             pass
     return None
 
+def claude_cli_version():
+    candidates = (shutil.which("claude"), Path.home() / ".local/bin/claude",
+                  "/opt/homebrew/bin/claude", "/usr/local/bin/claude")
+    for candidate in candidates:
+        if not candidate:
+            continue
+        try:
+            binary = Path(candidate).resolve(strict=True)
+        except (OSError, RuntimeError):
+            continue
+        match = re.search(r"/(?:claude/versions|Caskroom/claude-code)/(\d+\.\d+\.\d+)(?:/claude)?$", str(binary))
+        if match:
+            return match[1]
+        for directory in binary.parents[:2]:
+            if directory.name != "claude-code" or directory.parent.name != "@anthropic-ai":
+                continue
+            package = quota.read_dict(directory / "package.json")
+            version = package.get("version")
+            if (package.get("name") == "@anthropic-ai/claude-code"
+                    and isinstance(version, str) and re.fullmatch(r"\d+\.\d+\.\d+", version)):
+                return version
+    return None
+
+
 def fetch_oauth_usage(token):
-    headers = {
+    base_url = "https://api.anthropic.com/api/oauth/usage"
+    base_headers = {
         "Authorization": f"Bearer {token}",
         "Accept": "application/json",
         "anthropic-beta": "oauth-2025-04-20",
     }
-    req = urllib_request.Request(
-        "https://api.anthropic.com/api/oauth/usage", headers=headers
-    )
-    try:
-        with urllib_request.urlopen(req, timeout=10) as resp:
-            return json.loads(resp.read()), None
-    except urllib_request.HTTPError as e:
-        try:
-            if e.code == 429:
-                return None, quota.RateLimited(e.headers.get("Retry-After") if e.headers else None)
-            return None, e.code
-        finally:
-            e.close()
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        return None, PARSE_ERROR
-    except TimeoutError:
-        return None, REQUEST_TIMEOUT
-    except urllib.error.URLError as e:
-        if isinstance(e.reason, TimeoutError):
+    version = claude_cli_version()
+    deadline = time.monotonic() + 10
+    for include_resets in (True, False):
+        timeout = deadline - time.monotonic()
+        if timeout <= 0:
             return None, REQUEST_TIMEOUT
-        return None, NETWORK_ERROR
-    except Exception:
-        return None, NETWORK_ERROR
+        headers = dict(base_headers)
+        if include_resets and version:
+            headers["User-Agent"] = f"claude-cli/{version} (external, cli)"
+        url = base_url + ("?cedar_ember=1" if include_resets else "")
+        req = urllib_request.Request(url, headers=headers)
+        try:
+            with urllib_request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read()), None
+        except urllib_request.HTTPError as e:
+            try:
+                if e.code == 429:
+                    return None, quota.RateLimited(e.headers.get("Retry-After") if e.headers else None)
+                auth_error = e.headers.get("WWW-Authenticate", "") if e.headers else ""
+                if include_resets and e.code in (400, 403) and "insufficient_scope" not in auth_error.lower():
+                    continue
+                return None, e.code
+            finally:
+                e.close()
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return None, PARSE_ERROR
+        except TimeoutError:
+            return None, REQUEST_TIMEOUT
+        except urllib.error.URLError as e:
+            return None, REQUEST_TIMEOUT if isinstance(e.reason, TimeoutError) else NETWORK_ERROR
+        except Exception:
+            return None, NETWORK_ERROR
 
 def build_items_from_oauth(data, lang, translate):
     items = []
@@ -673,7 +710,7 @@ def main():
             item["name"] = translate(lang, "quota_previous", name=item["name"])
         if reading.retry_at or reading.busy:
             item["name"] = translate(lang, "quota_sample", name=item["name"], when=local_sample_time(sample["at"]))
-    success(items, badge=badge, badgeColor="orange" if reading.retry_at else None,
+    success(items, badge=badge, badgeColor="orange" if reading.retry_at else None, credits=reading.reset_credits,
             updated_at=quota.iso_time(sample["at"]) if sample else None)
 
 if __name__ == "__main__":

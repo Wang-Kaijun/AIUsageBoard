@@ -12,7 +12,7 @@ from . import LoginRequired, SourceUnavailable
 
 PROFILE_ROOT = Path.home() / "Library/Application Support/UsageBoard/quota-profiles"
 CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
-NAMES = {"gemini": "gemini", "legacy": "grok-build", "weekly": "grok-build"}
+NAMES = {"gemini": "gemini", "legacy": "grok-build", "weekly": "grok-build", "grok-bot": "grok-bot"}
 
 
 def saved_gemini_profile(data):
@@ -23,6 +23,9 @@ def login_needed(site="gemini"):
     if site == "gemini":
         return LoginRequired("请双击「登录 Gemini 账户.command」，登录 Gemini 后再刷新。",
                              "Run 登录 Gemini 账户.command to sign in to Gemini, then refresh.")
+    if site == "grok-bot":
+        return LoginRequired("在插件目录运行 python3 -B -m usageboard_support.login grok-bot，登录 Grok Bot 使用的账号。",
+                             "Run python3 -B -m usageboard_support.login grok-bot from the plugins folder.")
     return LoginRequired("请在 UsageBoard 插件目录运行 python3 -B -m usageboard_support.login grok-build，登录后再刷新。",
                          "From the UsageBoard plugins folder, run python3 -B -m usageboard_support.login grok-build to sign in.")
 
@@ -74,5 +77,7 @@ def locked_profile(site, setup=False):
 
 
 def chrome_args(data):
+    # Chrome normally clones and hard-links its own app on macOS to survive
+    # updates. A short-lived quota browser does not need an app bundle clone.
     return [str(CHROME), "--user-data-dir=" + str(data), "--no-first-run", "--no-default-browser-check",
-            "--disable-background-mode", "--disable-sync"]
+            "--disable-background-mode", "--disable-sync", "--disable-features=MacAppCodeSignClone"]

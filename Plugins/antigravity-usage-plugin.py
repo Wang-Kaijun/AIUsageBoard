@@ -4,6 +4,7 @@
 #   "schemaVersion": 1,
 #   "name": "Antigravity",
 #   "icon": "/Applications/Antigravity.app/Contents/Resources/icon.icns",
+#   "executionTimeoutSeconds": 45,
 #   "description": "通过 agy 官方用量命令显示各模型组的配额及重置时间。",
 #   "description@en": "Show model-group quotas and reset times from the official agy usage report.",
 #   "parameters": [
@@ -14,6 +15,7 @@
 """Read Antigravity's non-interactive /usage report. No model turn is needed."""
 
 from pathlib import Path
+from time import monotonic, time
 import json
 import os
 import re
@@ -21,10 +23,19 @@ import shutil
 import subprocess
 import tempfile
 
-from usageboard_support import QuotaError, finite_number, quota_item, reset_time, run_plugin, timestamp
+from usageboard_support import QuotaError, SourceUnavailable, finite_number, quota_item, reset_time, run_plugin, timestamp
+from usageboard_support.agy_plan import plan_name, status_plan
+from usageboard_support.google_plan import antigravity_ide_plan, recent_plan
 
 
 WINDOW_ORDER = {"5h": 0, "weekly": 1}
+VERSION_TIMEOUT = 3
+QUERY_TIMEOUT = 18
+NETWORK_FAILURE = re.compile(
+    rb"\b(?:eof|eai_again|econnreset|connection (?:reset|refused)|deadline exceeded|"
+    rb"timed out|timeout|temporarily unavailable|temporary failure|network is unreachable)\b",
+    re.I,
+)
 
 
 def executable(override):
@@ -70,30 +81,88 @@ def read_groups(report, zh):
     return items
 
 
+def query_agy(agy, timeout, cwd, env):
+    try:
+        report = subprocess.run([agy, "-p", "/usage", "--output-format", "json"],
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, timeout=timeout, cwd=cwd, env=env)
+    except subprocess.TimeoutExpired as error:
+        raise SourceUnavailable("agy 查询超时，请检查网络后刷新。",
+                                "agy timed out. Check the connection and refresh.") from error
+    if report.returncode == 0:
+        return json.loads(report.stdout)
+    if NETWORK_FAILURE.search(report.stderr) or NETWORK_FAILURE.search(report.stdout):
+        raise SourceUnavailable("agy 查询时连接中断，请检查网络后刷新。",
+                                "agy lost its connection. Check the connection and refresh.")
+    raise QuotaError("agy 查询失败。请在终端运行 agy -p /usage --output-format json，检查登录和版本。",
+                     "agy failed. Run agy -p /usage --output-format json in Terminal to check sign-in and version.")
+
+
+def signed_in_account(cwd, started_at):
+    logs = Path.home() / ".gemini/antigravity-cli/log"
+    workspace = f"workspaceDirs=[{Path(cwd).resolve()}]".encode()
+    try:
+        paths = sorted(logs.glob("cli-*.log"), reverse=True)[:6]
+    except OSError:
+        return None
+    for path in paths:
+        try:
+            if path.stat().st_mtime < started_at:
+                continue
+            with path.open("rb") as stream:
+                content = stream.read(96 * 1024)
+        except OSError:
+            continue
+        if workspace not in content:
+            continue
+        accounts = set(re.findall(rb"OAuth: authenticated successfully as ([!-~]+)", content))
+        if len(accounts) == 1:
+            return accounts.pop().decode("ascii")
+    return None
+
+
 def read_usage(params, zh):
     agy = executable(params.get("AGY_PATH"))
+    started = monotonic()
+    try:
+        host_timeout = float(os.environ.get("USAGEBOARD_EXECUTION_TIMEOUT_SECONDS", "15"))
+    except ValueError:
+        host_timeout = 15
+    # Leave time to return JSON before the host stops the plugin. Older hosts allow 15 seconds.
+    can_retry = host_timeout >= VERSION_TIMEOUT + 2 * QUERY_TIMEOUT + 3
+    version_timeout = VERSION_TIMEOUT if can_retry else 1.5
+    query_timeout = QUERY_TIMEOUT if can_retry else 10.5
     with tempfile.TemporaryDirectory(prefix="usageboard-agy-") as cwd:
+        env = dict(os.environ, AGY_CLI_DISABLE_AUTO_UPDATE="true")
         try:
-            env = dict(os.environ, AGY_CLI_DISABLE_AUTO_UPDATE="true")
             version = subprocess.run([agy, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                     stderr=subprocess.DEVNULL, timeout=1.5, cwd=cwd, env=env)
-            match = re.search(rb"\b(\d+)\.(\d+)\.(\d+)\b", version.stdout)
-            if version.returncode or not match or tuple(map(int, match.groups())) < (1, 1, 11):
-                raise QuotaError("请更新到 agy 1.1.11 或以上版本，以使用只读用量命令。",
-                                 "Use agy 1.1.11 or later for read-only usage reports.")
-            report = subprocess.run([agy, "-p", "/usage", "--output-format", "json"],
-                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                    stderr=subprocess.DEVNULL, timeout=10.5, cwd=cwd, env=env)
-        except subprocess.TimeoutExpired:
-            raise QuotaError("agy 查询超时，请检查网络后刷新。", "agy timed out. Check the connection and refresh.")
-    if report.returncode:
-        raise QuotaError("agy 查询失败。请在终端运行 agy -p /usage --output-format json，检查登录和版本。",
-                         "agy failed. Run agy -p /usage --output-format json in Terminal to check sign-in and version.")
-    payload = json.loads(report.stdout)
-    items = read_groups(payload, zh)
-    tier = payload["command"]["data"].get("plan_tier")
-    if isinstance(tier, str) and tier.isprintable() and 0 < len(tier.strip()) <= 48:
-        return {"updatedAt": timestamp(), "items": items, "badge": tier.strip()}
+                                     stderr=subprocess.DEVNULL, timeout=version_timeout, cwd=cwd, env=env)
+        except subprocess.TimeoutExpired as error:
+            raise SourceUnavailable("agy 启动超时，请稍后重试。",
+                                    "agy timed out while starting. Try again shortly.") from error
+        match = re.search(rb"\b(\d+)\.(\d+)\.(\d+)\b", version.stdout)
+        if version.returncode or not match or tuple(map(int, match.groups())) < (1, 1, 11):
+            raise QuotaError("请更新到 agy 1.1.11 或以上版本，以使用只读用量命令。",
+                             "Use agy 1.1.11 or later for read-only usage reports.")
+        started_at = time()
+        try:
+            payload = query_agy(agy, query_timeout, cwd, env)
+        except SourceUnavailable:
+            if not can_retry:
+                raise
+            started_at = time()
+            payload = query_agy(agy, query_timeout, cwd, env)
+
+        items = read_groups(payload, zh)
+        tier = plan_name(payload["command"]["data"].get("plan_tier"))
+        if not tier:
+            account = signed_in_account(cwd, started_at)
+            tier = recent_plan(account) or antigravity_ide_plan(account)
+            remaining = min(14, host_timeout - (monotonic() - started) - 2)
+            if account and not tier and can_retry and remaining >= 5:
+                tier = status_plan(agy, cwd, env, account, remaining)
+    if tier:
+        return {"updatedAt": timestamp(), "items": items, "badge": tier}
     return items
 
 

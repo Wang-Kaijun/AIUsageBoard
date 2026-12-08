@@ -2,15 +2,32 @@
 
 [中文](README.md) · [Upstream UsageBoard v1.0.13](https://github.com/marsmay/UsageBoard/tree/v1.0.13)
 
-A macOS menu bar app for AI subscription quotas, balances and reset times. Compact cards use equal-width bars. Green denotes five-hour quotas, blue weekly quotas, yellow monthly quotas and gray pay-as-you-go balances. Bright fill shows consumption. Balance labels show the amount remaining.
+A macOS menu bar app for AI subscription quotas, balances and reset times.
+
+## Local edition interface
+
+<table>
+  <tr>
+    <td><img src="Screenshots/local-dashboard-light.png" alt="UsageBoard Local grouped dashboard in light mode" width="420" /></td>
+    <td><img src="Screenshots/local-dashboard-dark.png" alt="UsageBoard Local grouped dashboard in dark mode" width="420" /></td>
+  </tr>
+  <tr>
+    <td align="center">Light mode</td>
+    <td align="center">Dark mode</td>
+  </tr>
+</table>
+
+The preview uses sample data. Compact cards use equal-width bars and pair quota meters when the panel is wide enough. Green denotes five-hour quotas, blue weekly quotas, yellow monthly quotas and gray pay-as-you-go balances. Bright fill shows consumption. Balance labels show the amount remaining. Card headers show the service mark and plan, and supported services let you expand reset cards to see their expiry dates.
 
 | Service | Quota source |
 | --- | --- |
-| Claude | Automatic refresh reads the last local sample and its timestamp. The card’s **Refresh online** button explicitly makes one subscription query. |
+| Claude | Automatic refresh reads the last local sample and its timestamp. Use the card’s **Refresh online** button to query current quotas and reset credits. |
 | Gemini | Reads the official usage page through a dedicated Chrome profile. Close the last sign-in window to finish setup. Subsequent refreshes run in the background. |
 | Antigravity | Reads the signed-in agy usage report and shows five-hour and weekly usage for the Gemini and Claude/GPT groups. |
 | Grok Build | Uses the local Cursor Agent monthly report by default. The plugin also supports monthly web data and shared weekly subscriptions. |
-| Codex, Zhipu, Kimi, MiniMax and others | Show quotas and plan details from the available sources. Codex can report reset credits and MiniMax supports locally saved reset cards. |
+| Grok Bot | Reads weekly usage and the next reset from the desktop app. Dedicated web sign-in also enables available reset cards. |
+| Zhipu (ZCode) | Shows the plan, quotas and available five-hour and weekly reset credits. |
+| Codex, Kimi, MiniMax and others | Show quotas and plan details from the available sources. Codex can report reset credits and MiniMax supports locally saved reset cards. |
 
 The Claude, Codex and Zhipu cards no longer request a chart history range. Their quota windows retain the reset times reported by the service.
 
@@ -24,7 +41,7 @@ bash scripts/build-local.sh
 
 Copy `dist/UsageBoard Local.app` to Applications and open it. This build uses the existing configuration under `~/Library/Application Support/UsageBoard/`. The script builds and ad-hoc signs the local app. The upstream update feed is disabled by default for this build.
 
-Eight built-in plugins, including Claude and Codex, ship with the app. The additional Gemini, Antigravity and Grok Build scripts, their support module and the Gemini sign-in launcher are in `Plugins/`. To install them, copy the three scripts, the `usageboard_support` directory and `登录 Gemini 账户.command` together into the UsageBoard plugins directory and add the scripts in Settings. [Plugin guide](Plugins/README.md)
+The local app includes Gemini, Antigravity, Grok Build and Grok Bot. After launching it, go to Settings → Plugins and choose Open Plugins Folder to find the scripts and the Gemini sign-in launcher. Use the plus button to add the plugins you want. [Plugin guide](Plugins/README.md)
 
 ```sh
 python3 -B -m unittest discover -s Tests/PluginTests

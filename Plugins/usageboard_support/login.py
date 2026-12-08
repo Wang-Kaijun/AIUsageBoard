@@ -30,6 +30,8 @@ def settings(script):
 
 
 def destination(name):
+    if name == "grok-bot":
+        return "grok-bot", "https://cursor.com/dashboard/spending", "REQUIRE_WEB=1"
     params = settings(name + "-usage-plugin.py")
     if name == "gemini":
         account = str(params.get("ACCOUNT_INDEX", "")).strip()
@@ -153,7 +155,7 @@ def verify_usage(name, title, param):
 
 
 def main(argv=None):
-    titles = {"gemini": "Gemini", "grok-build": "Grok Build"}
+    titles = {"gemini": "Gemini", "grok-build": "Grok Build", "grok-bot": "Grok Bot"}
     parser = argparse.ArgumentParser(description="设置指定服务的用量账户")
     parser.add_argument("provider", nargs="?", default="gemini", choices=titles)
     name = parser.parse_args(argv).provider
@@ -162,7 +164,7 @@ def main(argv=None):
         if name == "gemini":
             print("请在 Finder 中双击「登录 Gemini 账户.command」，或从终端运行它。")
         else:
-            print("请在终端从 UsageBoard 插件目录运行 Grok Build 登录命令。")
+            print(f"请在终端从 UsageBoard 插件目录运行 {title} 登录命令。")
         return 2
     try:
         return 0 if sign_in(name, title) else 1

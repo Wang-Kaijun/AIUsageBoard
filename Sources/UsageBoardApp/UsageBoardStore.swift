@@ -614,28 +614,27 @@ final class UsageBoardStore: ObservableObject {
     }
 
     private func installBundledPlugins() throws {
-        guard let sourceURL = bundledPluginsDirectoryURL() else { return }
-        _ = try BundledPluginInstaller(
-            sourceDirectoryURL: sourceURL,
-            destinationDirectoryURL: configStore.pluginsDirectoryURL()
-        )
-        .installIfNeeded()
+        for sourceURL in bundledPluginsDirectoryURLs() {
+            try BundledPluginInstaller(
+                sourceDirectoryURL: sourceURL,
+                destinationDirectoryURL: pluginsDirectoryURL
+            )
+            .installIfNeeded()
+        }
     }
 
-    private func bundledPluginsDirectoryURL() -> URL? {
+    private func bundledPluginsDirectoryURLs() -> [URL] {
         if let appResourceURL = Bundle.main.resourceURL?
             .appendingPathComponent("Plugins", isDirectory: true),
             FileManager.default.fileExists(atPath: appResourceURL.path) {
-            return appResourceURL
+            return [appResourceURL]
         }
 
-        let developmentURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+        let projectURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+        let developmentURL = projectURL
             .appendingPathComponent("Resources/BundledPlugins", isDirectory: true)
-        if FileManager.default.fileExists(atPath: developmentURL.path) {
-            return developmentURL
-        }
-
-        return nil
+        guard FileManager.default.fileExists(atPath: developmentURL.path) else { return [] }
+        return [developmentURL, projectURL.appendingPathComponent("Plugins", isDirectory: true)]
     }
 
     func rebuildSnapshots() {

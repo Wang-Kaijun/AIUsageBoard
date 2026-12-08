@@ -109,6 +109,57 @@ class CardTests(unittest.TestCase):
         self.assertIsNone(data)
         self.assertEqual(outcome.retry_after,"1820")
 
+    def test_oauth_requests_limit_resets_and_falls_back_when_rejected(self):
+        rejected = HTTPError("https://example.invalid", 403, "unsupported", {}, io.BytesIO())
+        response = contextlib.nullcontext(io.BytesIO(json.dumps(self.usage).encode()))
+        with patch.object(plugin, "claude_cli_version", return_value="2.1.309"), \
+             patch.object(plugin.urllib_request, "urlopen", side_effect=[rejected, response]) as urlopen:
+            data, error = plugin.fetch_oauth_usage("fixture")
+        self.assertIsNone(error)
+        self.assertEqual(data, self.usage)
+        first, fallback = [call.args[0] for call in urlopen.call_args_list]
+        self.assertEqual(first.full_url, "https://api.anthropic.com/api/oauth/usage?cedar_ember=1")
+        self.assertEqual(first.get_header("User-agent"), "claude-cli/2.1.309 (external, cli)")
+        self.assertEqual(fallback.full_url, "https://api.anthropic.com/api/oauth/usage")
+        self.assertIsNone(fallback.get_header("User-agent"))
+
+    def test_reset_cards_are_read_only_cached_and_expired_locally(self):
+        grant = {
+            "id": "upstream-grant-id", "label": "Free limit reset",
+            "resets_total": 3, "resets_left": 2, "paused": False,
+            "starts_at": quota.iso_time(self.now - 60), "ends_at": quota.iso_time(self.now + 120),
+        }
+        self.usage["cedar_ember"] = {"eligible": True, "grants": [
+            grant,
+            dict(grant, paused=True),
+            dict(grant, resets_left=0),
+            dict(grant, starts_at=quota.iso_time(self.now + 30)),
+            dict(grant, ends_at=quota.iso_time(self.now - 1)),
+        ]}
+        fetch = Mock(return_value=(self.usage, None))
+        reading = self.poll(fetch, True)
+        self.assertEqual(len(reading.reset_credits), 2)
+        self.assertEqual({card["expiresAt"] for card in reading.reset_credits}, {grant["ends_at"]})
+        self.assertNotIn(grant["id"], self.cache.read_text())
+        self.assertEqual(self.poll(fetch).reset_credits, reading.reset_credits)
+        self.now += 120
+        self.assertEqual(self.poll(fetch).reset_credits, [])
+        self.now -= 120
+        self.config["oauthAccount"]["accountUuid"] = "b"
+        self.profile.write_text(json.dumps(self.config))
+        self.assertEqual(self.poll(fetch).reset_credits, [])
+        fetch.assert_called_once_with()
+
+    def test_main_returns_claude_reset_cards_to_the_host(self):
+        card = {"id": "claude-reset-0-0", "title": "Free limit reset",
+                "expiresAt": quota.iso_time(self.now + 1800), "observedAt": quota.iso_time(self.now)}
+        reading = quota.Reading(sample=quota.snapshot(self.usage, self.now), reset_credits=[card])
+        with patch.object(quota, "poll", return_value=reading), \
+             patch.object(sys, "argv", [str(PLUGIN), "--usageboard-refresh-online"]), \
+             contextlib.redirect_stdout(io.StringIO()) as out:
+            plugin.main()
+        self.assertEqual(json.loads(out.getvalue())["credits"], [card])
+
     def test_main_routes_only_explicit_flag_to_mock_network(self):
         argv = [str(PLUGIN),"--usageboard-param","STAT_PERIOD=none"]
         online = Mock(return_value=(self.usage,None))

@@ -157,6 +157,7 @@ public struct PluginMetadata: Codable, Equatable, Sendable {
     public var descriptionTranslations: [String: String]
     public var icon: String?
     public var parameters: [PluginParameterMetadata]
+    public var executionTimeoutSeconds: Int?
     public var supportsOnlineRefresh = false
     public var supportsCharts = true
     public var retiredParameters: [String] = []
@@ -181,6 +182,7 @@ public struct PluginMetadata: Codable, Equatable, Sendable {
         case name
         case description
         case icon
+        case executionTimeoutSeconds
         case supportsOnlineRefresh
         case supportsCharts
         case retiredParameters
@@ -195,6 +197,7 @@ public struct PluginMetadata: Codable, Equatable, Sendable {
         description = try container.decodeIfPresent(String.self, forKey: .description)
         descriptionTranslations = Self.decodeTranslations(prefix: "description@", from: dynamicContainer)
         icon = try container.decodeIfPresent(String.self, forKey: .icon)
+        executionTimeoutSeconds = try container.decodeIfPresent(Int.self, forKey: .executionTimeoutSeconds)
         supportsOnlineRefresh = try container.decodeIfPresent(Bool.self, forKey: .supportsOnlineRefresh) ?? false
         supportsCharts = try container.decodeIfPresent(Bool.self, forKey: .supportsCharts) ?? true
         retiredParameters = try container.decodeIfPresent([String].self, forKey: .retiredParameters) ?? []
@@ -208,6 +211,7 @@ public struct PluginMetadata: Codable, Equatable, Sendable {
         try container.encodeIfPresent(description, forKey: AnyCodingKey(stringValue: CodingKeys.description.rawValue))
         try Self.encodeTranslations(descriptionTranslations, prefix: "description@", to: &container)
         try container.encodeIfPresent(icon, forKey: AnyCodingKey(stringValue: CodingKeys.icon.rawValue))
+        try container.encodeIfPresent(executionTimeoutSeconds, forKey: AnyCodingKey(stringValue: CodingKeys.executionTimeoutSeconds.rawValue))
         if supportsOnlineRefresh {
             try container.encode(true, forKey: AnyCodingKey(stringValue: CodingKeys.supportsOnlineRefresh.rawValue))
         }

@@ -10,6 +10,7 @@ import select
 import subprocess
 
 from . import SourceUnavailable, timestamp
+from .google_plan import account_key, antigravity_ide_plan, default_chrome_account, google_plan_name, recent_plan, remember_plan
 from .profile import chrome_args, locked_profile, login_needed
 
 
@@ -17,7 +18,72 @@ SITES = {
     "gemini": ("https://gemini.google.com", r"/(?:u/\d+/)?usage/?"),
     "legacy": ("https://cursor.com", r"/api/usage-summary/?"),
     "weekly": ("https://grok.com", r"/dashboard(?:/usage)?/?"),
+    "grok-bot": ("https://cursor.com", r"/api/auth/me/?"),
 }
+
+
+GOOGLE_PLAN_PROBE = r"""
+  function visible(element) {
+    return element && !element.closest('script, style, template, noscript, svg, [hidden], [aria-hidden="true"]')
+      && element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden';
+  }
+  function googleAccount() {
+    const accounts = new Set();
+    const selectors = 'a[href^="https://accounts.google.com/SignOutOptions"],'
+      + '[aria-label^="Google Account"], [aria-label^="Google 帐号"], [aria-label^="Google 账号"],'
+      + '[aria-label^="Google 帳戶"], [aria-label^="Google 帳號"], [aria-label^="Google アカウント"]';
+    for (const element of document.querySelectorAll(selectors)) {
+      if (!visible(element) || element.closest('[role="menu"]')) continue;
+      const label = element.getAttribute('aria-label') || element.title || '';
+      const email = label.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi);
+      if (email?.length === 1) accounts.add(email[0].toLowerCase());
+    }
+    return accounts.size === 1 ? [...accounts][0] : '';
+  }
+  function googlePlan() {
+    const clean = text => text.trim().replace(/\s+/g, ' ');
+    const declared = /^(?:your (?:current )?(?:plan|subscription|membership(?: plan)?)|current (?:plan|subscription|membership(?: plan)?)|membership plan|(?:(?:您|你)(?:的)?\s*(?:当前|目前|現有)?|当前|目前|現有)\s*(?:的)?(?:会员方案|會員方案|会员资格|會員資格|会籍|套餐|订阅方案|訂閱方案|方案|计划|計劃|订阅|訂閱))\s*(?:是|is)?\s*[:：]?\s*(.*)$/i;
+    const name = /^(Google AI (?:Lite|Plus|Pro|Ultra)|Free)(?:\s*(?:\([^)]+\)|（[^）]+）))?$/i;
+    const matches = new Set();
+    const add = label => {
+      const tier = name.exec(label)?.[1];
+      if (tier) matches.add(tier.toLowerCase());
+    };
+    for (const element of document.querySelectorAll('[aria-label], [title]')) {
+      if (!visible(element)) continue;
+      for (const attribute of ['aria-label', 'title']) {
+        const label = declared.exec(clean(element.getAttribute(attribute) || ''))?.[1];
+        if (label) add(label);
+      }
+    }
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let section = null;
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const element = node.parentElement;
+      if (node.nodeValue.length > 200 || !visible(element)) continue;
+      const text = clean(node.nodeValue);
+      if (!text) continue;
+      if (element.closest('a, button, [role="button"]')) { section = null; continue; }
+      const heading = declared.exec(text);
+      if (heading) {
+        add(heading[1]);
+        section = heading[1] ? null : element.parentElement;
+        if (section) {
+          const nearby = section.parentElement?.innerText || '';
+          if (nearby.length <= 220 && !/upgrade to|get google ai|try google ai|升级至|升級至/i.test(nearby)) {
+            const names = new Set(nearby.split('\n').map(clean).map(label => name.exec(label)?.[1]?.toLowerCase())
+                                  .filter(Boolean));
+            if (names.size === 1) add([...names][0]);
+          }
+        }
+      } else {
+        if (section?.contains(node)) add(text);
+        section = null;
+      }
+    }
+    return matches.size === 1 ? [...matches][0] : '';
+  }
+"""
 
 
 def allowed_url(site, url):
@@ -74,7 +140,9 @@ def offscreen(data, deadline):
     # Chrome's DevTools pipe expects FD 3 for requests and FD 4 for replies.
     # The shell only maps descriptors. All executable paths and flags are argv.
     fd_map = 'exec 3<&0 4>&1 </dev/null >/dev/null; exec "$@"'
-    args = chrome_args(data) + ["--headless", "--remote-debugging-pipe", "--disable-extensions"]
+    # On macOS Chrome's test-type switch also prevents the creation and
+    # update of web app shortcuts in Applications during background reads.
+    args = chrome_args(data) + ["--headless", "--remote-debugging-pipe", "--disable-extensions", "--test-type=browser"]
     proc = subprocess.Popen(["/bin/sh", "-c", fd_map, "usageboard-chrome", "/usr/bin/nice", "-n", "10", *args],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     pipe = BrowserPipe(proc, deadline)
@@ -105,6 +173,28 @@ def offscreen(data, deadline):
 
 def probe_expression(site, url, headings):
     origin, path = SITES[site]
+    if site == "grok-bot":
+        return r"""(async () => {
+          if (location.href === 'about:blank') return {state:'loading'};
+          if (location.origin !== 'https://cursor.com'
+              || !/^\/api\/auth\/me\/?$/.test(location.pathname)) {
+            return {state:'login'};
+          }
+          try {
+            const response = await fetch('/api/dashboard/get-sand-usage-status', {
+              method:'POST', credentials:'same-origin', redirect:'error', cache:'no-store',
+              headers:{Accept:'application/json'}
+            });
+            if ([401, 403].includes(response.status)) return {state:'login'};
+            if (!response.ok) return {state:'unavailable'};
+            const usage = await response.json();
+            const fields = ['usagePercent', 'nextResetTimestampUtc', 'grokPlanLabel',
+              'isUnified', 'includedLimitZero', 'hasNonZeroIncludedLimit',
+              'usesPooledEnterpriseAllowance', 'availableBankedResetCount', 'bankedResetExpiriesMs'];
+            const snapshot = Object.fromEntries(fields.map(field => [field, usage[field]]));
+            return {state:'ready', nodes:[JSON.stringify(snapshot)]};
+          } catch (_) { return {state:'unavailable'}; }
+        })()"""
     account = re.fullmatch(r"/u/(\d+)/usage/?", urlsplit(url).path) if site == "gemini" else None
     if account:
         path = r"/u/" + account.group(1) + r"/usage/?"
@@ -145,8 +235,7 @@ def probe_expression(site, url, headings):
         const root = document.querySelector('main, [role="main"]') || document.body;
         const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), nodes = [];
         const heading = new RegExp(s.header, 'i');
-        const planLabel = s.gemini ? /^(?:Google AI (?:Plus|Pro|Ultra)(?: \\([^)]+\\))?|Free)$/i
-                                   : /^(?:SuperGrok(?: Heavy)?|Grok (?:Business|Enterprise)|Free)$/i;
+        const planLabel = /^(?:SuperGrok(?: Heavy)?|Grok (?:Business|Enterprise)|Free)$/i;
         let take = 0, plan = '', planSection = null;
         for (let n = walk.nextNode(); n; n = walk.nextNode()) {
           if (!n.parentElement || n.parentElement.closest('script, style, template, noscript, svg, [hidden]')) continue;
@@ -163,7 +252,15 @@ def probe_expression(site, url, headings):
           if (heading.test(t)) take = 9;
           if (take > 0 && nodes.length < 64) { nodes.push(t); take--; }
         }
-        if (nodes.length) return {state:'ready', nodes, plan};
+        if (nodes.length) {
+          if (s.gemini) {
+            """ + GOOGLE_PLAN_PROBE + """
+            const slot = /^\\/u\\/(\\d+)\\//.exec(location.pathname)?.[1]
+              || new URLSearchParams(location.search).get('authuser') || '0';
+            return {state:'ready', nodes, plan:googlePlan(), account:googleAccount(), index:Number(slot)};
+          }
+          return {state:'ready', nodes, plan};
+        }
       }
       const b = document.body.innerText.slice(0, 1800);
       if (/performing security verification|verify you are human|sign in to continue|please sign in|unauthori[sz]ed|请先登录|请登录以继续|正在进行安全验证/i.test(b)) {
@@ -173,10 +270,53 @@ def probe_expression(site, url, headings):
     })()"""
 
 
+def google_one_plan(pipe, session, deadline, value):
+    index = value.get("index")
+    if type(index) is not int or not 0 <= index <= 999 or deadline - monotonic() < 0.5:
+        return None, None
+    expression = "(() => { const index = " + str(index) + ";" + GOOGLE_PLAN_PROBE + r"""
+      if (location.origin !== 'https://one.google.com' || !document.body) return {};
+      const path = /^\/(?:u\/(\d+)\/)?(?:settings|plans)\/?$/.exec(location.pathname);
+      const slot = new URLSearchParams(location.search).get('authuser');
+      if (!path || (slot !== null && slot !== String(index))
+          || (path[1] || slot || '0') !== String(index)) return {wrongAccount:true};
+      return {plan:googlePlan(), account:googleAccount()};
+    })()"""
+    expected = account_key(value.get("account"))
+    for page in ("settings", "plans"):
+        pipe.deadline = min(deadline, monotonic() + 3.5)
+        if pipe.deadline - monotonic() < 0.5:
+            break
+        try:
+            url = f"https://one.google.com/{page}?authuser={index}&hl=en"
+            if pipe.call("Page.navigate", {"url": url}, session).get("errorText"):
+                continue
+            while monotonic() < pipe.deadline:
+                result = pipe.call("Runtime.evaluate", {"expression": expression, "returnByValue": True}, session)
+                membership = result.get("result", {}).get("value") or {}
+                account = membership.get("account")
+                actual = account_key(account)
+                if membership.get("wrongAccount") or (expected and actual and expected != actual):
+                    return None, None
+                plan = google_plan_name(membership.get("plan"))
+                if plan:
+                    return plan, account or value.get("account")
+                sleep(0.24)
+        except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
+            continue
+    return None, None
+
+
 def dashboard(site, url, parse, headings=()):
     if not allowed_url(site, url):
         raise ValueError("Unexpected quota URL")
-    deadline = monotonic() + 10.7
+    start = monotonic()
+    deadline = start + 10.7
+    try:
+        host_timeout = float(os.environ.get("USAGEBOARD_EXECUTION_TIMEOUT_SECONDS", "15"))
+    except ValueError:
+        host_timeout = 15
+    plan_deadline = max(deadline, min(start + host_timeout - 3, start + 18.0))
     expression = probe_expression(site, url, headings)
     try:
         with locked_profile(site) as (data, ready), offscreen(data, deadline) as pipe:
@@ -186,16 +326,35 @@ def dashboard(site, url, parse, headings=()):
             if nav.get("errorText"):
                 raise OSError("Quota page did not load")
             while monotonic() < deadline:
-                result = pipe.call("Runtime.evaluate", {"expression": expression, "returnByValue": True}, session)
+                result = pipe.call("Runtime.evaluate", {"expression": expression, "returnByValue": True,
+                                                        "awaitPromise": site == "grok-bot"}, session)
                 value = result.get("result", {}).get("value") or {}
                 if value.get("state") == "login":
                     raise login_needed(site)
+                if value.get("state") == "unavailable":
+                    break
                 if value.get("state") == "ready":
                     items = parse(value["nodes"])
+                    if site == "grok-bot":
+                        if items:
+                            return items
+                        break
                     if items:
                         if site == "gemini" and not ready.exists():
                             ready.touch(mode=0o600)
                         plan = value.get("plan")
+                        if site == "gemini":
+                            account = value.get("account") or default_chrome_account(data, value.get("index"))
+                            plan = google_plan_name(plan)
+                            if plan:
+                                remember_plan(account, plan)
+                            else:
+                                plan = recent_plan(account) or antigravity_ide_plan(account)
+                                if not plan:
+                                    plan, owner = google_one_plan(pipe, session, plan_deadline, dict(value, account=account))
+                                    if plan:
+                                        remember_plan(owner, plan)
+                                    plan = plan or recent_plan(account)
                         if isinstance(plan, str) and plan.isprintable() and 0 < len(plan.strip()) <= 64:
                             plan = plan.strip()
                             if site == "legacy":

@@ -4,6 +4,7 @@
 #   "schemaVersion": 1,
 #   "name": "Gemini",
 #   "icon": "/Applications/Gemini.app/Contents/Resources/AppIcon.icns",
+#   "executionTimeoutSeconds": 22,
 #   "description": "独立登录一次，在后台读取 Gemini App 的 5 小时和每周限额。",
 #   "description@en": "Read Gemini app quotas in the background after a one-time dedicated sign-in.",
 #   "parameters": [

@@ -141,20 +141,30 @@ final class UsageBoardTests: XCTestCase {
 
         let bundled = source.appendingPathComponent("glm-usage-plugin.py")
         let existing = destination.appendingPathComponent("glm-usage-plugin.py")
-        let newPlugin = source.appendingPathComponent("tavily-usage-plugin.py")
+        let newPlugin = source.appendingPathComponent("gemini-usage-plugin.py")
+        let loginName = "登录 Gemini 账户.command"
+        let support = source.appendingPathComponent("usageboard_support", isDirectory: true)
+        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
         try "bundled".data(using: .utf8)!.write(to: bundled)
         try "user-edited".data(using: .utf8)!.write(to: existing)
         try "new".data(using: .utf8)!.write(to: newPlugin)
+        try "launcher".write(to: source.appendingPathComponent(loginName), atomically: false, encoding: .utf8)
+        try "helper".write(to: support.appendingPathComponent("__init__.py"), atomically: false, encoding: .utf8)
+        try "".write(to: source.appendingPathComponent("_common.py"), atomically: false, encoding: .utf8)
 
-        let installed = try BundledPluginInstaller(
+        let installer = BundledPluginInstaller(
             sourceDirectoryURL: source,
             destinationDirectoryURL: destination
         )
-        .installIfNeeded()
+        let installed = try installer.installIfNeeded()
 
-        XCTAssertEqual(installed.map(\.lastPathComponent), ["tavily-usage-plugin.py"])
+        XCTAssertEqual(Set(installed.map(\.lastPathComponent)), [newPlugin.lastPathComponent, loginName, support.lastPathComponent])
         XCTAssertEqual(try String(contentsOf: existing, encoding: .utf8), "user-edited")
-        XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent("tavily-usage-plugin.py")), "new")
+        XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent(newPlugin.lastPathComponent), encoding: .utf8), "new")
+        XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent(loginName), encoding: .utf8), "launcher")
+        let installedSupport = destination.appendingPathComponent(support.lastPathComponent, isDirectory: true)
+        XCTAssertEqual(try installedSupport.resolvingSymlinksInPath().resourceValues(forKeys: [.isDirectoryKey]).isDirectory, true)
+        XCTAssertTrue(try installer.installIfNeeded().isEmpty)
     }
 
     func testBundledPluginInstallerReplacesBrokenSymlink() throws {
@@ -401,6 +411,27 @@ final class UsageBoardTests: XCTestCase {
         XCTAssertEqual(snapshot.chart?.buckets.first?.segments.first?.model, "glm-4.5")
     }
 
+    func testPluginExecutorUsesPluginSpecificTimeout() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("usageboard-timeout-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let scriptURL = directory.appendingPathComponent("slow.py")
+        try """
+        # UsageBoardPlugin:
+        # {"name":"Slow","executionTimeoutSeconds":3}
+        # /UsageBoardPlugin
+        import json, os, time
+        assert float(os.environ["USAGEBOARD_EXECUTION_TIMEOUT_SECONDS"]) == 3
+        time.sleep(0.4)
+        print(json.dumps({"updatedAt":"2026-12-08T12:57:55Z","items":[]}))
+        """.write(to: scriptURL, atomically: false, encoding: .utf8)
+        let configuration = PluginConfiguration(name: "Slow", executablePath: scriptURL.path).reloadingMetadata()
+        let snapshot = PluginExecutor(timeoutSeconds: 0.1).run(configuration: configuration, displayName: "Slow", language: .en)
+
+        XCTAssertEqual(configuration.metadata?.executionTimeoutSeconds, 3)
+        XCTAssertEqual(snapshot.state, .ready)
+    }
+
     func testProgressHandlesBoundsAndRatio() {
         let overLimit = UsageItem(id: "a", name: "A", used: 2, limit: 1, displayStyle: .percent)
         let noLimit = UsageItem(id: "b", name: "B", used: 2, limit: 0, displayStyle: .percent)
@@ -457,6 +488,7 @@ final class UsageBoardTests: XCTestCase {
 
         let metadata = try XCTUnwrap(PluginMetadataParser.parse(text: script))
         XCTAssertEqual(metadata.name, "GLM")
+        XCTAssertNil(metadata.executionTimeoutSeconds)
         XCTAssertTrue(metadata.supportsCharts)
         XCTAssertTrue(metadata.retiredParameters.isEmpty)
         XCTAssertEqual(metadata.localizedName(language: .en), "Zhipu")

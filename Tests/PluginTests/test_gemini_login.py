@@ -1,16 +1,20 @@
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 from unittest import TestCase, main
+import base64
 import contextlib
 import io
+import json
 import os
+import sqlite3
 import subprocess
 import sys
 
 PLUGINS = Path(__file__).resolve().parents[2] / 'Plugins'
 sys.path.insert(0, str(PLUGINS))
-from usageboard_support import chrome, login, profile, LoginRequired, SourceUnavailable
+from usageboard_support import chrome, google_plan, login, profile, LoginRequired, SourceUnavailable
 
 class GeminiSessionTests(TestCase):
     def setUp(self):
@@ -61,6 +65,90 @@ class GeminiSessionTests(TestCase):
         with patch.object(profile,'chrome_owns_profile',return_value=True):
             with self.assertRaises(SourceUnavailable), profile.locked_profile('gemini'): pass
 
+    def test_missing_gemini_badge_uses_google_one_for_the_selected_account(self):
+        self.partial()
+        account = "same@example.com"
+        for observed in (account, "other@example.com", None):
+            with self.subTest(account=observed):
+                def response(method, params, session=None):
+                    if method == "Target.createTarget":
+                        return {"targetId": "1"}
+                    if method == "Target.attachToTarget":
+                        return {"sessionId": "2"}
+                    if method == "Page.navigate":
+                        return {"errorText": "not available"} if observed is None and "one.google.com" in params["url"] else {}
+                    if "location.origin !== 'https://one.google.com'" in params["expression"]:
+                        value = {"plan": "Google AI Pro (5 TB)", "account": observed}
+                    else:
+                        value = {"state": "ready", "nodes": ["usage"], "index": 2, "account": account}
+                    return {"result": {"value": value}}
+
+                pipe = Mock(call=Mock(side_effect=response))
+                with patch.object(chrome, "offscreen", return_value=contextlib.nullcontext(pipe)), \
+                     patch.object(chrome, "remember_plan") as remember:
+                    result = chrome.dashboard("gemini", "https://gemini.google.com/u/2/usage",
+                                              lambda nodes: [{"id": "q"}])
+                pipe.call.assert_any_call("Page.navigate", {"url": "https://one.google.com/settings?authuser=2&hl=en"}, "2")
+                if observed == account:
+                    self.assertEqual(result["badge"], "Google AI Pro")
+                    remember.assert_called_once_with(account, "Google AI Pro")
+                else:
+                    self.assertEqual(result, [{"id": "q"}])
+                    remember.assert_not_called()
+
+    def test_gemini_without_account_header_uses_matched_local_membership(self):
+        self.partial()
+        email = b"same@example.com"
+        account = bytes((26, len(email))) + email + b"\x48\x01\x52\x02id"
+        saved = base64.b64encode(bytes((10, len(account))) + account).decode()
+        (self.data / "Default/Preferences").write_text(
+            json.dumps({"gaia_cookie": {"last_list_accounts_binary_data": saved}})
+        )
+        pipe = Mock()
+        pipe.call.side_effect = [
+            {"targetId": "1"}, {"sessionId": "2"}, {},
+            {"result": {"value": {"state": "ready", "nodes": ["usage"], "index": 0}}},
+        ]
+        with patch.object(chrome, "offscreen", return_value=contextlib.nullcontext(pipe)), \
+             patch.object(chrome, "recent_plan", return_value=None), \
+             patch.object(chrome, "antigravity_ide_plan", return_value="Google AI Pro") as local_plan:
+            result = chrome.dashboard("gemini", "https://gemini.google.com/usage", lambda _: [{"id": "q"}])
+        local_plan.assert_called_once_with("same@example.com")
+        self.assertEqual(result["badge"], "Google AI Pro")
+
+    def test_ide_status_reads_current_tier_for_the_same_account(self):
+        def field(index, value):
+            tag = index * 8 + 2
+            def varint(number):
+                return bytes([number]) if number < 128 else bytes([number % 128 + 128]) + varint(number // 128)
+            return varint(tag) + varint(len(value)) + value
+
+        current = field(1, b"g1-pro-tier") + field(2, b"Google AI Pro")
+        status = field(7, b"same@example.com") + field(36, current) + field(38, b"Google AI Ultra")
+        entry = field(1, field(2, field(1, base64.b64encode(status))))
+        database = self.root / "status.db"
+        database.parent.mkdir()
+        with closing(sqlite3.connect(database)) as db:
+            db.execute("CREATE TABLE ItemTable (key TEXT, value TEXT)")
+            db.execute("INSERT INTO ItemTable VALUES (?, ?)",
+                       ("antigravityUnifiedStateSync.userStatus", base64.b64encode(entry).decode()))
+            db.commit()
+        self.assertEqual(google_plan.antigravity_ide_plan("same@example.com", database), "Google AI Pro")
+        self.assertIsNone(google_plan.antigravity_ide_plan("elsewhere@example.com", database))
+        old = google_plan.time() - google_plan.IDE_FRESH_FOR - 1
+        os.utime(database, (old, old))
+        self.assertIsNone(google_plan.antigravity_ide_plan("same@example.com", database))
+
+    def test_cached_google_plan_is_account_specific_and_expires(self):
+        with patch.object(google_plan, "CACHE", self.root / "plan"), \
+             patch.object(google_plan, "time", return_value=10) as clock:
+            google_plan.remember_plan("Email@example.com", "Google AI Ultra")
+            self.assertEqual(google_plan.recent_plan("email@example.com"), "Google AI Ultra")
+            self.assertIsNone(google_plan.recent_plan("other@example.com"))
+            self.assertNotIn("example.com", next(google_plan.CACHE.iterdir()).read_text())
+            clock.return_value += google_plan.FRESH_FOR + 1
+            self.assertIsNone(google_plan.recent_plan("email@example.com"))
+
     def test_resume_uses_saved_session_without_reopening(self):
         self.partial()
         with patch.object(login, 'gemini_gui_owner',return_value='host-245'), patch.object(login,'finish_gemini_window') as finish, patch.object(login,'verify_usage',return_value=True) as verify, patch.object(login,'settings',return_value={'ACCOUNT_INDEX':'02'}), patch.object(subprocess,'Popen',side_effect=AssertionError('should not open a new window')):
@@ -81,8 +169,22 @@ class GeminiSessionTests(TestCase):
         with patch.object(subprocess,'Popen',return_value=proc) as popen, patch.object(login,'gemini_gui_owner',return_value='host-245'), patch.object(login,'finish_gemini_window') as finish:
             login.open_gemini_window(self.data,'https://gemini.google.com/usage')
         self.assertIn('--user-data-dir='+str(self.data),popen.call_args.args[0])
+        self.assertIn('--disable-features=MacAppCodeSignClone',popen.call_args.args[0])
+        self.assertNotIn('--test-type=browser',popen.call_args.args[0])
         finish.assert_called_once_with(self.data,'host-245','new')
         proc.wait.assert_called_once_with(timeout=12)
+
+    def test_background_chrome_suppresses_app_copy_and_shortcut_creation(self):
+        process = Mock()
+        process.poll.return_value = 0
+        with patch.object(chrome.subprocess, "Popen", return_value=process) as popen:
+            with chrome.offscreen(self.data, 10):
+                pass
+        command = popen.call_args.args[0]
+        self.assertIn("--user-data-dir=" + str(self.data), command)
+        self.assertIn("--disable-features=MacAppCodeSignClone", command)
+        self.assertIn("--test-type=browser", command)
+        self.assertIn("--remote-debugging-pipe", command)
 
     def test_only_the_exact_gui_process_can_be_closed(self):
         self.partial(); (self.data/'SingletonLock').symlink_to('ourmac-245')

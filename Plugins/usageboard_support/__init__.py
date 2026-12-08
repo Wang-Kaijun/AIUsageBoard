@@ -67,7 +67,8 @@ def cached_snapshot(script, params=None):
         paths = {script.resolve(), (base / "plugins" / script.name).resolve()}
         matches = [row for row in entries if Path(row["executablePath"]).resolve() in paths]
         # Only reuse a snapshot from the same selected account and plan.
-        selectors = {k: v for k, v in (params or {}).items() if k in ("ACCOUNT_INDEX", "PLAN_VIEW")}
+        selectors = {k: v for k, v in (params or {}).items()
+                     if k in ("ACCOUNT_INDEX", "PLAN_VIEW", "AGY_PATH", "WEEKLY_CACHE_FILE")}
         if selectors:
             matches = [row for row in matches if all(row.get("parameterValues", {}).get(k, "") == v
                                                      for k, v in selectors.items())]

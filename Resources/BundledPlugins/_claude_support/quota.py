@@ -16,6 +16,7 @@ from pathlib import Path
 MIN_BACKOFF = 15 * 60
 MAX_BACKOFF = 60 * 60
 WINDOWS = ("five_hour", "seven_day")
+MAX_RESET_CREDITS = 50
 
 
 @dataclass
@@ -30,6 +31,7 @@ class Reading:
     error: object = None
     busy: bool = False
     plan: str = None
+    reset_credits: list = None
 
 
 def read_dict(path):
@@ -90,6 +92,62 @@ def snapshot(data, at):
     elif not windows:
         windows["plan_type"] = None
     return {"at": at, "data": windows}
+
+
+def reset_credits(data, observed_at):
+    inventory = data.get("cedar_ember")
+    if not isinstance(inventory, dict) or inventory.get("eligible") is not True:
+        return []
+    grants = inventory.get("grants")
+    if not isinstance(grants, list) or len(grants) > 200:
+        return []
+
+    credits = []
+    for index, grant in enumerate(grants):
+        if not isinstance(grant, dict) or grant.get("paused") is not False:
+            continue
+        remaining, total = grant.get("resets_left"), grant.get("resets_total")
+        if type(remaining) is not int or type(total) is not int or not 0 < remaining <= total:
+            continue
+        start = parse_time(grant.get("starts_at"))
+        end_value = grant.get("ends_at")
+        expiry = parse_time(end_value)
+        if start is None or start > observed_at or (end_value is not None and (expiry is None or expiry <= observed_at)):
+            continue
+        if len(credits) + remaining > MAX_RESET_CREDITS:
+            return []
+
+        title = grant.get("label")
+        title = title.strip() if isinstance(title, str) and title.isprintable() else ""
+        try:
+            expires_at = iso_time(expiry) if expiry is not None else None
+        except (OSError, ValueError, OverflowError):
+            continue
+        for number in range(remaining):
+            credits.append({
+                "id": f"claude-reset-{index}-{number}",
+                "title": title[:120] or "Claude",
+                "expiresAt": expires_at,
+                "observedAt": iso_time(observed_at),
+            })
+    return credits
+
+
+def available_cached_credits(cards, now):
+    if not isinstance(cards, list):
+        return []
+    available = []
+    for card in cards[:MAX_RESET_CREDITS]:
+        if not isinstance(card, dict) or not isinstance(card.get("id"), str) or not isinstance(card.get("title"), str):
+            continue
+        observed = parse_time(card.get("observedAt"))
+        end_value = card.get("expiresAt")
+        expiry = parse_time(end_value)
+        if observed is None or observed > now or (end_value is not None and (expiry is None or expiry <= now)):
+            continue
+        available.append({"id": card["id"], "title": card["title"],
+                          "expiresAt": end_value, "observedAt": card["observedAt"]})
+    return available
 
 
 def account_context(path):
@@ -165,14 +223,16 @@ def save_state(path, data):
 
 def cached_reading(state, owner, local_samples, now, plan):
     records = list(local_samples)
+    credits = []
     if owner and state.get("owner") == owner:
         record = state.get("sample")
         if isinstance(record, dict):
             records.append(snapshot(record.get("data"), record.get("at")))
+        credits = available_cached_credits(state.get("reset_credits"), now)
     candidates = [r for r in records if r and 0 < r["at"] <= now]
     latest = max(candidates, key=lambda s: s["at"], default=None)
     deadline = number(state.get("retry_at")) or 0
-    return Reading(latest, retry_at=deadline if deadline > now else 0, plan=plan)
+    return Reading(latest, retry_at=deadline if deadline > now else 0, plan=plan, reset_credits=credits)
 
 
 def poll(online=False, fetch=None, path=None, profile=None, desktop=None, clock=time.time):
@@ -215,7 +275,9 @@ def poll(online=False, fetch=None, path=None, profile=None, desktop=None, clock=
             sample = snapshot(data, now)
             if not sample:
                 return Reading(error=error if data is None and error is not None else "parse_error")
-            save_state(path, {"owner": owner, "sample": sample} if owner else {})
-            return Reading(sample, plan=plan)
+            credits = reset_credits(data, now)
+            state = {"owner": owner, "sample": sample, "reset_credits": credits} if owner else {}
+            save_state(path, state)
+            return Reading(sample, plan=plan, reset_credits=credits)
     except OSError:
         return Reading(error="quota_cache_error")

@@ -22,7 +22,11 @@ public struct BundledPluginInstaller: Sendable {
             at: sourceDirectoryURL,
             includingPropertiesForKeys: nil
         )
-        .filter { $0.pathExtension == "py" && !$0.lastPathComponent.hasPrefix("_") }
+        .filter { url in
+            let name = url.lastPathComponent
+            return name == "usageboard_support"
+                || (!name.hasPrefix("_") && ["py", "command"].contains(url.pathExtension))
+        }
         .sorted { $0.lastPathComponent < $1.lastPathComponent }
 
         var installed: [URL] = []
@@ -35,7 +39,7 @@ public struct BundledPluginInstaller: Sendable {
                 continue
             }
 
-            // A regular file may be a user-customized plugin. Only replace links.
+            // A regular file or directory may belong to a manually installed plugin.
             if existingDestination == nil, fileManager.fileExists(atPath: destinationURL.path) {
                 continue
             }
