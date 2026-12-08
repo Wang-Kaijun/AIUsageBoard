@@ -55,7 +55,7 @@ private struct CreditsFixture: View {
     var language: AppLanguage
 
     var body: some View {
-        ResetCreditsSection(credits: credits, language: language, isExpanded: $state.isExpanded)
+        UsageMetricsView(items: [], credits: credits, language: language, isExpanded: $state.isExpanded)
             .frame(width: 336)
             .fixedSize(horizontal: false, vertical: true)
     }

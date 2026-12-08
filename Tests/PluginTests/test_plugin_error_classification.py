@@ -114,14 +114,13 @@ class TestBundledPluginErrorClassification(unittest.TestCase):
         plugin = load_plugin("claude-usage-plugin.py", "claude_error_classification")
 
         with tempfile.TemporaryDirectory() as data_dir:
-            with patch.object(plugin, "load_oauth_token", return_value="token"):
+            with patch.object(Path, "home", return_value=Path(data_dir)), patch.object(plugin, "load_oauth_token", return_value="token"):
                 with patch.object(plugin, "fetch_oauth_usage", return_value=(None, plugin.PARSE_ERROR)):
                     output = run_main(
                         plugin,
                         [
                             "claude-usage-plugin.py",
-                            "--usageboard-param",
-                            f"DATA_DIR={data_dir}",
+                            "--usageboard-refresh-online",
                             "--usageboard-param",
                             "USAGEBOARD_LANGUAGE=zh-Hans",
                         ],
@@ -133,14 +132,13 @@ class TestBundledPluginErrorClassification(unittest.TestCase):
         plugin = load_plugin("claude-usage-plugin.py", "claude_timeout_classification")
 
         with tempfile.TemporaryDirectory() as data_dir:
-            with patch.object(plugin, "load_oauth_token", return_value="token"):
+            with patch.object(Path, "home", return_value=Path(data_dir)), patch.object(plugin, "load_oauth_token", return_value="token"):
                 with patch.object(plugin, "fetch_oauth_usage", return_value=(None, plugin.REQUEST_TIMEOUT)):
                     output = run_main(
                         plugin,
                         [
                             "claude-usage-plugin.py",
-                            "--usageboard-param",
-                            f"DATA_DIR={data_dir}",
+                            "--usageboard-refresh-online",
                             "--usageboard-param",
                             "USAGEBOARD_LANGUAGE=zh-Hans",
                         ],
@@ -152,14 +150,13 @@ class TestBundledPluginErrorClassification(unittest.TestCase):
         plugin = load_plugin("claude-usage-plugin.py", "claude_network_classification")
 
         with tempfile.TemporaryDirectory() as data_dir:
-            with patch.object(plugin, "load_oauth_token", return_value="token"):
+            with patch.object(Path, "home", return_value=Path(data_dir)), patch.object(plugin, "load_oauth_token", return_value="token"):
                 with patch.object(plugin, "fetch_oauth_usage", return_value=(None, plugin.NETWORK_ERROR)):
                     output = run_main(
                         plugin,
                         [
                             "claude-usage-plugin.py",
-                            "--usageboard-param",
-                            f"DATA_DIR={data_dir}",
+                            "--usageboard-refresh-online",
                             "--usageboard-param",
                             "USAGEBOARD_LANGUAGE=zh-Hans",
                         ],

@@ -44,6 +44,23 @@ final class BrandIconTests: XCTestCase {
         }
     }
 
+    func testAppIconDefaultsResolveToBundledBrandMarks() throws {
+        for (path, mark) in [
+            ("/Applications/Gemini.app/Contents/Resources/AppIcon.icns", "gemini-mark.png"),
+            ("/Applications/Antigravity.app/Contents/Resources/icon.icns", "antigravity-mark.png"),
+            ("/Applications/Grok Build.app/Contents/Resources/Cursor.icns", "grok-build-mark.png")
+        ] {
+            for dark in [false, true] {
+                let url = try XCTUnwrap(BrandIconSource.url(for: path, isDark: dark, resourceDirectoryURL: resources))
+                XCTAssertEqual(url, resources.appendingPathComponent("icons/" + (dark ? "dark/" : "light/") + mark))
+                let image = try XCTUnwrap(NSBitmapImageRep(data: Data(contentsOf: url)))
+                XCTAssertTrue(image.hasAlpha)
+                XCTAssertGreaterThanOrEqual(image.pixelsWide, 44)
+                XCTAssertEqual(image.colorAt(x: 0, y: 0)?.alphaComponent, 0)
+            }
+        }
+    }
+
     func testMissingDarkVariantFallsBackToConfiguredLightPath() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let light = root.appendingPathComponent("icons/light/example.png")

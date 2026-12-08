@@ -11,21 +11,6 @@
 #   "description@en": "Query Kimi Code usage",
 #   "parameters": [
 #     {
-#       "name": "PLAN",
-#       "label": "Subscription Plan",
-#       "label@zh-Hans": "订阅计划",
-#       "label@en": "Subscription Plan",
-#       "type": "choice",
-#       "required": false,
-#       "defaultValue": "Go",
-#       "options": [
-#         {"label": "Go", "value": "Go"},
-#         {"label": "Plus", "value": "Plus"},
-#         {"label": "Pro", "value": "Pro"},
-#         {"label": "Max", "value": "Max"}
-#       ]
-#     },
-#     {
 #       "name": "API_KEY",
 #       "label": "Api Key",
 #       "label@zh-Hans": "Api Key",
@@ -44,6 +29,7 @@ from __future__ import annotations
 import os
 import sys
 from datetime import datetime
+from http.client import HTTPException
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -66,12 +52,15 @@ ENDPOINT = "https://api.kimi.com/coding/v1/usages"
 # Kimi Code 用量端点面向其 CLI 客户端，保留与 @moonshot-ai/kimi-code 一致的 UA 以兼容服务端校验。
 USER_AGENT = "kimi-code/0.27.0"
 
-# Kimi Code 订阅计划 → 徽标颜色。用量 API 已不返回会员等级，套餐仅来自手动配置。
+# Use the membership name returned for this key, including legacy subscriptions.
 PLAN_BADGE_COLOR = {
     "Go": "gray",
     "Plus": "indigo",
     "Pro": "blue",
     "Max": "orange",
+    "Moderato": "indigo",
+    "Allegretto": "blue",
+    "Vivace": "orange",
 }
 
 TRANSLATIONS = {
@@ -130,6 +119,17 @@ def fetch_usage(api_key: str) -> dict[str, Any]:
         "Authorization": f"Bearer {api_key}",
         "User-Agent": USER_AGENT,
     }, timeout=10)
+
+
+def membership_name(api_key: str) -> str | None:
+    try:
+        profile = fetch_json("https://api.kimi.com/coding/v1/me", headers={
+            "Accept": "application/json", "Authorization": f"Bearer {api_key}", "User-Agent": USER_AGENT,
+        }, timeout=2)
+    except (OSError, ValueError, HTTPException):
+        return None
+    value = profile.get("user_level_name") if isinstance(profile, dict) else None
+    return value.strip() if isinstance(value, str) and value.isprintable() and 0 < len(value.strip()) <= 48 else None
 
 
 def build_items(payload: dict[str, Any], language: str, translate: Any) -> list[dict[str, Any]]:
@@ -202,8 +202,7 @@ def main() -> int:
     if not items:
         return failure(translate(language, "no_quota_items"))
 
-    configured_plan = params.get("PLAN", "").strip()
-    badge = configured_plan if configured_plan in PLAN_BADGE_COLOR else None
+    badge = membership_name(api_key)
     return success(items, badge=badge, badgeColor=PLAN_BADGE_COLOR.get(badge))
 
 

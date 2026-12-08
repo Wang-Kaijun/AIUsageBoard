@@ -152,12 +152,14 @@ class TestStatsPeriodNone(unittest.TestCase):
         self.assertEqual(len(output["items"]), 1)
         cache_mock.assert_not_called()
 
-    def test_default_period_still_builds_chart(self):
-        code, output, cache_mock = self._run_main([], cache_return={})
-
-        self.assertEqual(code, 0)
-        self.assertIn("chart", output)
-        cache_mock.assert_called_once()
+    def test_default_and_legacy_chart_ranges_do_not_scan_sessions(self):
+        for params in ([], [("STAT_PERIOD", "7d")], [("STAT_PERIOD", "30d"), ("DATA_DIR", "/missing/sessions")]):
+            with self.subTest(params=params):
+                code, output, cache_mock = self._run_main(params)
+                self.assertEqual(code, 0)
+                self.assertEqual(len(output["items"]), 1)
+                self.assertNotIn("chart", output)
+                cache_mock.assert_not_called()
 
 
 class TestParseResetCredits(unittest.TestCase):
@@ -244,7 +246,7 @@ class TestResetCreditsDeadline(unittest.TestCase):
         self.assertEqual(output["credits"][0]["id"], "c")
         self.assertGreater(credits_fetch.call_args.kwargs["timeout"], 2.1)
         self.assertEqual(len(output["items"]), 1)
-        self.assertIn("chart", output)
+        self.assertNotIn("chart", output)
 
     def test_slow_credit_response_does_not_hold_plugin_process_open(self):
         # Ignore the socket timeout to model slow DNS/a trickling body. Run in a

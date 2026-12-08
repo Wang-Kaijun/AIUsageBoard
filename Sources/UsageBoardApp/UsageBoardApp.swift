@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     let store = UsageBoardStore()
     private var statusItem: NSStatusItem?
     private var popover: NSPopover?
+    private var popoverPlacement: AnyCancellable?
     private var globalClickMonitor: Any?
     private var localClickMonitor: Any?
     private var settingsWindowController: NSWindowController?
@@ -59,13 +60,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             popover.performClose(nil)
             return
         }
+        let clickLocation: NSPoint?
+        switch NSApp.currentEvent?.type {
+        case .leftMouseUp, .leftMouseDown, .rightMouseUp, .rightMouseDown:
+            clickLocation = NSEvent.mouseLocation
+        default:
+            clickLocation = nil
+        }
+        guard let anchor = MenuBarPopoverAnchor(button: button, clickLocation: clickLocation) else { return }
         let newPopover = NSPopover()
-        let visibleScreenHeight = button.window?.screen?.visibleFrame.height
-            ?? NSScreen.main?.visibleFrame.height
-            ?? 800
-        let maximumHeight = PopoverLayout.maximumHeight(for: visibleScreenHeight)
+        let width = PopoverLayout.width(for: anchor.screen.visibleFrame.width)
+        let maximumHeight = PopoverLayout.maximumHeight(for: anchor.screen.visibleFrame.height)
         newPopover.contentSize = NSSize(
-            width: PopoverLayout.width,
+            width: width,
             height: min(PopoverLayout.initialHeight, maximumHeight)
         )
         newPopover.behavior = .applicationDefined
@@ -75,12 +82,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let hostingController = NSHostingController(
             rootView: OverviewView(store: store, maximumHeight: maximumHeight)
                 .environment(\.openSettings) { [weak self] in self?.openSettings() }
-                .frame(width: PopoverLayout.width)
+                .frame(width: width)
                 .background(Color(nsColor: .windowBackgroundColor))
         )
         hostingController.view.appearance = store.configuration.theme.appearance
         newPopover.contentViewController = hostingController
-        newPopover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popoverPlacement = anchor.show(newPopover, below: button)
         popover = newPopover
         startGlobalClickMonitor()
     }
@@ -172,6 +179,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     func popoverDidClose(_ notification: Notification) {
         // 只响应当前 popover 的关闭，忽略延迟到达的旧 popover 通知。
         guard let closed = notification.object as? NSPopover, closed === popover else { return }
+        popoverPlacement = nil
         stopGlobalClickMonitor()
         popover = nil
     }

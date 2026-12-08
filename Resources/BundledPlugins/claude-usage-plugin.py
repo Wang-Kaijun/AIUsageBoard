@@ -5,58 +5,25 @@
 #   "name@zh-Hans": "Claude",
 #   "name@en": "Claude",
 #   "icon": "icons/light/claude-color.png",
-#   "description": "查询 Claude 订阅用量和统计",
-#   "description@zh-Hans": "查询 Claude 订阅用量和统计",
-#   "description@en": "Query Claude subscription usage and stats",
+#   "description": "读取本地额度，点击联网更新可查询一次订阅额度",
+#   "description@zh-Hans": "读取本地额度，点击联网更新可查询一次订阅额度",
+#   "description@en": "Read local usage. Refresh online queries your subscription once.",
+#   "supportsOnlineRefresh": true,
+#   "supportsCharts": false,
+#   "retiredParameters": ["DATA_DIR", "STAT_PERIOD", "CLAUDE_ONLY"],
 #   "parameters": [
 #     {
 #       "name": "PLAN",
-#       "label": "Subscription Plan",
-#       "label@zh-Hans": "订阅计划",
-#       "label@en": "Subscription Plan",
+#       "label": "Subscription quota",
+#       "label@zh-Hans": "订阅额度",
+#       "label@en": "Subscription quota",
 #       "type": "choice",
 #       "required": false,
 #       "defaultValue": "pro",
 #       "options": [
 #         {"label": "None",    "label@zh-Hans": "无",      "label@en": "None",    "value": "none"},
-#         {"label": "Pro",     "label@zh-Hans": "Pro",     "label@en": "Pro",     "value": "pro"},
-#         {"label": "Max 5X",  "label@zh-Hans": "Max 5X",  "label@en": "Max 5X",  "value": "max5"},
-#         {"label": "Max 20X", "label@zh-Hans": "Max 20X", "label@en": "Max 20X", "value": "max20"}
+#         {"label": "Read from account", "label@zh-Hans": "从账户读取", "value": "pro"}
 #       ]
-#     },
-#     {
-#       "name": "DATA_DIR",
-#       "label": "Data Directory",
-#       "label@zh-Hans": "数据目录",
-#       "label@en": "Data Directory",
-#       "type": "directory",
-#       "required": false,
-#       "defaultValue": "~/.claude",
-#       "placeholder": "~/.claude"
-#     },
-#     {
-#       "name": "STAT_PERIOD",
-#       "label": "Stats Period",
-#       "label@zh-Hans": "统计周期",
-#       "label@en": "Stats Period",
-#       "type": "choice",
-#       "required": false,
-#       "defaultValue": "7d",
-#       "options": [
-#         {"label": "None",    "label@zh-Hans": "无",      "label@en": "None",     "value": "none"},
-#         {"label": "7 days",  "label@zh-Hans": "7 天",  "label@en": "7 days",  "value": "7d"},
-#         {"label": "15 days", "label@zh-Hans": "15 天", "label@en": "15 days", "value": "15d"},
-#         {"label": "30 days", "label@zh-Hans": "30 天", "label@en": "30 days", "value": "30d"}
-#       ]
-#     },
-#     {
-#       "name": "CLAUDE_ONLY",
-#       "label": "Claude Models Only",
-#       "label@zh-Hans": "仅 Claude 模型",
-#       "label@en": "Claude Models Only",
-#       "type": "boolean",
-#       "required": false,
-#       "defaultValue": "false"
 #     }
 #   ]
 # }
@@ -68,12 +35,14 @@ import sys
 import glob
 import math
 import subprocess
+import time
 import urllib.error
 from datetime import datetime, timezone, timedelta
 from urllib import request as urllib_request
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from _common import (  # noqa: E402
+from _claude_support import quota  # noqa: E402
+from _claude_support._common import (  # noqa: E402
     load_json_cache,
     save_json_cache,
     app_language as _app_language,
@@ -142,6 +111,13 @@ def _translate(lang):
         "api_401":       {"en": "Credentials expired. Sign in again. (HTTP {code})",   "zh-Hans": "登录凭证已失效，请重新登录 (HTTP {code})"},
         "api_5xx":       {"en": "Service unavailable (HTTP {code})",                        "zh-Hans": "服务暂时不可用 (HTTP {code})"},
         "no_stats_data": {"en": "No stats data available",                                   "zh-Hans": "暂无可用统计数据"},
+        "quota_cache_error": {"en": "Cannot access the Claude quota cache in UsageBoard.", "zh-Hans": "无法读写 UsageBoard 的 Claude 额度缓存"},
+        "quota_cooldown": {"en": "Rate limited until {when}", "zh-Hans": "限流至 {when}"},
+        "quota_checking": {"en": "Checking quota", "zh-Hans": "正在查询额度"},
+        "quota_sample": {"en": "{name} (as of {when})", "zh-Hans": "{name}（{when} 记录）"},
+        "quota_empty": {"en": "Awaiting local quota", "zh-Hans": "等待本地额度记录"},
+        "quota_record": {"en": "As of {when}", "zh-Hans": "{when} 记录"},
+        "quota_previous": {"en": "{name} (past window)", "zh-Hans": "{name}（上期记录）"},
     })
 
 # ─── OAuth ────────────────────────────────────────────────────────────────────
@@ -180,7 +156,12 @@ def fetch_oauth_usage(token):
         with urllib_request.urlopen(req, timeout=10) as resp:
             return json.loads(resp.read()), None
     except urllib_request.HTTPError as e:
-        return None, e.code
+        try:
+            if e.code == 429:
+                return None, quota.RateLimited(e.headers.get("Retry-After") if e.headers else None)
+            return None, e.code
+        finally:
+            e.close()
     except (json.JSONDecodeError, UnicodeDecodeError):
         return None, PARSE_ERROR
     except TimeoutError:
@@ -193,35 +174,18 @@ def fetch_oauth_usage(token):
         return None, NETWORK_ERROR
 
 def build_items_from_oauth(data, lang, translate):
-    fh = data.get("five_hour", {})
-    sd = data.get("seven_day", {})
-    fh_pct = float(fh.get("utilization", 0))
-    sd_pct = float(sd.get("utilization", 0))
-    fh_resets = fh.get("resets_at")
-    sd_resets = sd.get("resets_at")
-
-    return [
-        {
-            "id": "claude-five-hour",
-            "name": translate(lang, "five_hour"),
-            "displayStyle": "percent",
-            "used": round(min(fh_pct, 100), 1),
-            "limit": 100,
-            "resetAt": fh_resets,
-            "color": color_for_pct(fh_pct),
-            "status": status_for_pct(fh_pct),
-        },
-        {
-            "id": "claude-seven-day",
-            "name": translate(lang, "weekly"),
-            "displayStyle": "percent",
-            "used": round(min(sd_pct, 100), 1),
-            "limit": 100,
-            "resetAt": sd_resets,
-            "color": color_for_pct(sd_pct),
-            "status": status_for_pct(sd_pct),
-        },
-    ]
+    items = []
+    for window, item_id, label in (("five_hour", "claude-five-hour", "five_hour"),
+                                   ("seven_day", "claude-seven-day", "weekly")):
+        if window not in data:
+            continue
+        pct = data[window]["utilization"]
+        items.append({
+            "id": item_id, "name": translate(lang, label), "displayStyle": "percent",
+            "used": round(pct, 1), "limit": 100, "resetAt": data[window].get("resets_at"),
+            "color": color_for_pct(pct), "status": status_for_pct(pct),
+        })
+    return items
 
 # ─── JSONL scanning ───────────────────────────────────────────────────────────
 
@@ -650,37 +614,33 @@ def build_chart(params, daily, lang, translate):
 
 # ─── Entry point ──────────────────────────────────────────────────────────────
 
+def fetch_signed_in_usage():
+    token = load_oauth_token()
+    return fetch_oauth_usage(token) if token else (None, "login_hint")
+
+
+def local_sample_time(timestamp):
+    date = datetime.fromtimestamp(timestamp)
+    return date.strftime("%H:%M" if date.date() == datetime.now().date() else "%Y-%m-%d %H:%M")
+
+
 def main():
     params = parse_usageboard_params(sys.argv[1:])
     lang = _app_language(params)
     translate = _translate(lang)
-    # 空 DATA_DIR 不得退化为进程 CWD：显式空串与缺省一样回退 ~/.claude。
-    data_dir = os.path.realpath(os.path.expanduser((params.get("DATA_DIR") or "").strip() or "~/.claude"))
     plan = params.get("PLAN", "pro").lower()
-    stat_period = params.get("STAT_PERIOD", "7d").lower()
-    stats_enabled = stat_period != "none"
-
-    chart = None
-    if stats_enabled:
-        if not os.path.isdir(os.path.expanduser(data_dir)):
-            failure(translate(lang, "no_data_dir"))
-            return
-        daily = maintain_cache(data_dir, {"7d": 7, "15d": 15, "30d": 30}.get(stat_period, 7))
-        chart = build_chart(params, daily, lang, translate)
-
     if plan == "none":
-        success([], chart=chart)
+        success([])
         return
 
-    token = load_oauth_token()
-    if not token:
-        failure(translate(lang, "login_hint"))
-        return
-
-    oauth_data, http_code = fetch_oauth_usage(token)
-    if not oauth_data:
+    online = "--usageboard-refresh-online" in sys.argv[1:]
+    reading = quota.poll(online=online, fetch=fetch_signed_in_usage if online else None)
+    http_code = reading.error
+    if http_code is not None:
         if http_code == 401:
             failure(translate(lang, "api_401", code=http_code))
+        elif http_code in ("login_hint", "quota_cache_error"):
+            failure(translate(lang, http_code))
         elif http_code == PARSE_ERROR:
             failure(translate(lang, "usage_parse_failed"))
         elif http_code == REQUEST_TIMEOUT:
@@ -693,19 +653,28 @@ def main():
             failure(translate(lang, "api_error", code=http_code))
         return
 
-    try:
-        items = build_items_from_oauth(oauth_data, lang, translate)
-        plan_type = oauth_data.get("plan_type")
-        if not isinstance(plan_type, str) or not plan_type.strip():
-            # Missing/null/empty server plan falls back to the configured PLAN,
-            # then to the default plan.
-            plan_type = (params.get("PLAN") or "").strip() or "pro"
-        badge = plan_type.strip().capitalize()
-    except Exception:
-        failure(translate(lang, "usage_parse_failed"))
-        return
-
-    success(items, chart=chart, badge=badge)
+    sample = reading.sample
+    data = sample["data"] if sample else {}
+    items = build_items_from_oauth(data, lang, translate)
+    plan_name = reading.plan or data.get("plan_type")
+    badge = translate(lang, "quota_empty")
+    if sample:
+        when = local_sample_time(sample["at"])
+        badge = when if plan_name else translate(lang, "quota_record", when=when)
+    if reading.retry_at:
+        badge = translate(lang, "quota_cooldown", when=local_sample_time(reading.retry_at))
+    elif reading.busy:
+        badge = translate(lang, "quota_checking")
+    if plan_name:
+        badge = f"{plan_name} · {badge}"
+    for item in items:
+        reset = quota.parse_time(item["resetAt"])
+        if reset is not None and reset <= time.time():
+            item["name"] = translate(lang, "quota_previous", name=item["name"])
+        if reading.retry_at or reading.busy:
+            item["name"] = translate(lang, "quota_sample", name=item["name"], when=local_sample_time(sample["at"]))
+    success(items, badge=badge, badgeColor="orange" if reading.retry_at else None,
+            updated_at=quota.iso_time(sample["at"]) if sample else None)
 
 if __name__ == "__main__":
     try:

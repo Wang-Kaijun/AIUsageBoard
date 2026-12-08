@@ -18,7 +18,7 @@ extension EnvironmentValues {
 struct OverviewView: View {
     @ObservedObject var store: UsageBoardStore
     var maximumHeight: CGFloat
-    @State private var headerHeight: CGFloat = 45
+    @State private var headerHeight: CGFloat = 39
 
     var body: some View {
         VStack(spacing: 0) {
@@ -46,7 +46,7 @@ struct OverviewView: View {
                     QuitButton(iconSize: 13, buttonSize: 24)
                 }
                 .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+                .padding(.vertical, 7)
 
                 Divider()
             }
@@ -78,9 +78,14 @@ struct OverviewView: View {
 }
 
 enum PopoverLayout {
-    static let width: CGFloat = 380
+    static let width: CGFloat = 540
     static let initialHeight: CGFloat = 400
     static let maximumHeightRatio: CGFloat = 0.75
+
+    static func width(for visibleScreenWidth: CGFloat) -> CGFloat {
+        // Keep the popover's native window border inside narrow displays.
+        min(width, max(1, visibleScreenWidth - 32))
+    }
 
     static func maximumHeight(for visibleScreenHeight: CGFloat) -> CGFloat {
         max(visibleScreenHeight, 0) * maximumHeightRatio

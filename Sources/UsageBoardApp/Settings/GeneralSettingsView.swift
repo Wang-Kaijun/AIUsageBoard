@@ -39,17 +39,19 @@ struct GeneralSettingsView: View {
                         store.persistConfiguration()
                     }
                 }
-                Divider().padding(.horizontal, 14)
-                SettingsRow(label: strings.text(.chartMode), hint: strings.text(.chartModeHint)) {
-                    SettingsSegments(
-                        options: ChartMode.allCases,
-                        title: strings.chartModeName,
-                        selection: $store.configuration.chartMode,
-                        label: strings.text(.chartMode)
-                    )
-                    .fixedSize()
-                    .onChange(of: store.configuration.chartMode) { _ in
-                        store.persistConfiguration()
+                if store.configuration.plugins.contains(where: { $0.enabled && store.snapshot(for: $0).chart != nil }) {
+                    Divider().padding(.horizontal, 14)
+                    SettingsRow(label: strings.text(.chartMode), hint: strings.text(.chartModeHint)) {
+                        SettingsSegments(
+                            options: ChartMode.allCases,
+                            title: strings.chartModeName,
+                            selection: $store.configuration.chartMode,
+                            label: strings.text(.chartMode)
+                        )
+                        .fixedSize()
+                        .onChange(of: store.configuration.chartMode) { _ in
+                            store.persistConfiguration()
+                        }
                     }
                 }
             }

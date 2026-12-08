@@ -38,6 +38,10 @@ public struct PluginExecutor: Sendable {
     }
 
     public func run(configuration: PluginConfiguration, displayName: String, language: AppLanguage) -> PluginSnapshot {
+        run(configuration: configuration, displayName: displayName, language: language, onlineRefresh: false)
+    }
+
+    public func run(configuration: PluginConfiguration, displayName: String, language: AppLanguage, onlineRefresh: Bool) -> PluginSnapshot {
         guard configuration.enabled else {
             return PluginSnapshot(id: configuration.id, displayName: displayName, iconURL: configuration.metadata?.icon)
         }
@@ -53,7 +57,10 @@ public struct PluginExecutor: Sendable {
         let process = Process()
         process.environment = pluginEnvironment()
         let executableURL = URL(fileURLWithPath: configuration.executablePath)
-        let pluginArguments = pluginParameterArguments(configuration: configuration, language: language)
+        var pluginArguments = pluginParameterArguments(configuration: configuration, language: language)
+        if onlineRefresh && configuration.metadata?.supportsOnlineRefresh == true {
+            pluginArguments.append("--usageboard-refresh-online")
+        }
         if executableURL.pathExtension.lowercased() == "py" {
             process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
             process.arguments = ["python3", configuration.executablePath] + pluginArguments

@@ -40,11 +40,13 @@ public struct PluginResetCredit: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var title: String?
     public var expiresAt: Date?
+    public var observedAt: Date?
 
-    public init(id: String, title: String? = nil, expiresAt: Date? = nil) {
+    public init(id: String, title: String? = nil, expiresAt: Date? = nil, observedAt: Date? = nil) {
         self.id = id
         self.title = title
         self.expiresAt = expiresAt
+        self.observedAt = observedAt
     }
 
     /// Remaining validity bucket driving the status dot color.

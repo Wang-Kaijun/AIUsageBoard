@@ -29,6 +29,20 @@ enum UB {
         static let separator = Color(nsColor: .separatorColor)
     }
 
+    enum Tint {
+        static let yellow = adaptiveYellow(lightRed: 0.61, green: 0.47)
+        static let yellowText = adaptiveYellow(lightRed: 0.39, green: 0.30)
+
+        private static func adaptiveYellow(lightRed: CGFloat, green: CGFloat) -> Color {
+            Color(nsColor: NSColor(name: nil) { appearance in
+                if appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua {
+                    return NSColor(srgbRed: 1, green: 0.82, blue: 0.22, alpha: 1)
+                }
+                return NSColor(srgbRed: lightRed, green: green, blue: 0, alpha: 1)
+            })
+        }
+    }
+
     enum Text {
         // 数据标签和时间需要在两种主题下保持可读，避免层级文字色过度淡化。
         static let supporting = Color.primary.opacity(0.75)

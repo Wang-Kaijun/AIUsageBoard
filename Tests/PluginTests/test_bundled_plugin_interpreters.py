@@ -48,7 +48,7 @@ def plugin_environment(interpreter: Path, home_dir: Path) -> dict[str, str]:
 
 
 class TestBundledPluginInterpreterCompatibility(unittest.TestCase):
-    def test_missing_configuration_outputs_json_error(self):
+    def test_missing_configuration_outputs_valid_json(self):
         plugins = sorted(p for p in PLUGIN_DIR.glob("*.py") if not p.name.startswith("_"))
         self.assertTrue(plugins, "Expected bundled plugin scripts")
 
@@ -72,6 +72,11 @@ class TestBundledPluginInterpreterCompatibility(unittest.TestCase):
                         )
                     self.assertEqual(result.returncode, 0, result.stderr)
                     output = json.loads(result.stdout)
+                    if plugin.name == "claude-usage-plugin.py":
+                        self.assertEqual(output["items"], [])
+                        self.assertTrue(output.get("badge"))
+                        self.assertNotIn("chart", output)
+                        continue
                     self.assertIn("error", output)
                     self.assertIsInstance(output["error"], str)
                     self.assertNotEqual(output["error"], "")

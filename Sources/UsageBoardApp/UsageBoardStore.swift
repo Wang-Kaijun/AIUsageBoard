@@ -416,7 +416,7 @@ final class UsageBoardStore: ObservableObject {
         }
     }
 
-    func refresh(pluginID: UUID, force: Bool = false) {
+    func refresh(pluginID: UUID, force: Bool = false, onlineRefresh: Bool = false) {
         guard let plugin = configuration.plugins.first(where: { $0.id == pluginID }) else { return }
         guard plugin.enabled else { return }
         guard isPluginReadyToRun(plugin) else {
@@ -457,7 +457,7 @@ final class UsageBoardStore: ObservableObject {
             await previous?.value
             guard !Task.isCancelled else { return }
             let worker = Task.detached(priority: .utility) {
-                executor.run(configuration: plugin, displayName: displayName, language: language)
+                executor.run(configuration: plugin, displayName: displayName, language: language, onlineRefresh: onlineRefresh)
             }
             let snapshot = await withTaskCancellationHandler {
                 await worker.value
@@ -843,7 +843,7 @@ final class UsageBoardStore: ObservableObject {
             badge: badge,
             badgeColor: badgeColor,
             iconURL: plugin.metadata?.icon,
-            chart: chart,
+            chart: plugin.metadata?.supportsCharts == false ? nil : chart,
             credits: credits
         )
     }

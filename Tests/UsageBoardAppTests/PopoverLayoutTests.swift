@@ -46,6 +46,40 @@ final class PopoverLayoutTests: XCTestCase {
         XCTAssertEqual(PopoverLayout.maximumHeight(for: 900), 675)
     }
 
+    @MainActor
+    func testMenuBarPopoverStaysBelowTheMenuAfterItGrowsOrShrinks() async throws {
+        guard let screen = NSScreen.screens.first else { throw XCTSkip("Requires a display") }
+        let visible = screen.visibleFrame
+        let rect = NSRect(x: visible.maxX - 34, y: screen.frame.maxY - 24, width: 28, height: 24)
+        let panel = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: false)
+        panel.level = .statusBar
+        panel.alphaValue = 0
+        panel.setFrame(rect, display: false)
+        let button = NSButton(frame: NSRect(origin: .zero, size: rect.size))
+        panel.contentView = button
+        panel.orderBack(nil)
+        defer { panel.orderOut(nil) }
+
+        let anchor = try XCTUnwrap(MenuBarPopoverAnchor(button: button, clickLocation: NSPoint(x: rect.midX, y: rect.midY)))
+        let popover = NSPopover()
+        popover.animates = false
+        let controller = NSHostingController(rootView: Color.clear.frame(width: PopoverLayout.width, height: 100))
+        popover.contentViewController = controller
+        let placement = anchor.show(popover, below: button)
+        defer { placement?.cancel(); popover.close() }
+        let window = try XCTUnwrap(controller.view.window)
+        window.alphaValue = 0
+
+        for height in [PopoverLayout.maximumHeight(for: visible.height), 180, 320] {
+            controller.rootView = Color.clear.frame(width: PopoverLayout.width, height: height)
+            try await Task.sleep(for: .milliseconds(200))
+            let frame = window.frame
+            XCTAssertTrue(visible.insetBy(dx: -1, dy: -1).contains(frame))
+            XCTAssertEqual(frame.maxY, min(rect.minY, visible.maxY), accuracy: 1)
+        }
+    }
+
     func testDashboardHeightUsesRemainingPopoverBudget() {
         XCTAssertEqual(
             PopoverLayout.dashboardMaximumHeight(popoverMaximumHeight: 675, headerHeight: 45),

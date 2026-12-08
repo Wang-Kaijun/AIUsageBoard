@@ -457,6 +457,8 @@ final class UsageBoardTests: XCTestCase {
 
         let metadata = try XCTUnwrap(PluginMetadataParser.parse(text: script))
         XCTAssertEqual(metadata.name, "GLM")
+        XCTAssertTrue(metadata.supportsCharts)
+        XCTAssertTrue(metadata.retiredParameters.isEmpty)
         XCTAssertEqual(metadata.localizedName(language: .en), "Zhipu")
         XCTAssertEqual(metadata.localizedDescription(language: .en), "Query Zhipu usage")
         XCTAssertEqual(metadata.localizedDescription(language: .zhHans), "查询智谱用量")
@@ -477,50 +479,29 @@ final class UsageBoardTests: XCTestCase {
         XCTAssertEqual(decoded.parameters.last?.options.first?.localizedLabel(language: .en), "GLM")
     }
 
-    func testGLMPluginMetadataUsesStatPeriodWithoutProvider() throws {
-        let testFileURL = URL(fileURLWithPath: #filePath)
-        let root = testFileURL
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let pluginURL = root.appendingPathComponent("Resources/BundledPlugins/glm-usage-plugin.py")
-
-        let metadata = try XCTUnwrap(PluginMetadataParser.parse(fileURL: pluginURL))
-        XCTAssertEqual(metadata.description, "查询智谱 / ZAI Coding Plan 用量和 token 统计")
-        XCTAssertNil(metadata.parameters.first(where: { $0.name == "PROVIDER" }))
-
-        let period = try XCTUnwrap(metadata.parameters.first(where: { $0.name == "STAT_PERIOD" }))
-        XCTAssertEqual(period.defaultValue, "7d")
-        XCTAssertEqual(period.options.map(\.value), ["none", "7d", "15d", "30d"])
-    }
-
-    func testClaudePluginMetadataDoesNotExposeCalculationMode() throws {
-        let testFileURL = URL(fileURLWithPath: #filePath)
-        let root = testFileURL
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let pluginURL = root.appendingPathComponent("Resources/BundledPlugins/claude-usage-plugin.py")
-
-        let metadata = try XCTUnwrap(PluginMetadataParser.parse(fileURL: pluginURL))
-        XCTAssertEqual(metadata.parameters.map(\.name), ["PLAN", "DATA_DIR", "STAT_PERIOD", "CLAUDE_ONLY"])
-    }
-
-    func testCodexPluginMetadataReadsParameters() throws {
-        let testFileURL = URL(fileURLWithPath: #filePath)
-        let root = testFileURL
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let pluginURL = root.appendingPathComponent("Resources/BundledPlugins/codex-usage-plugin.py")
-
-        let metadata = try XCTUnwrap(PluginMetadataParser.parse(fileURL: pluginURL))
-        XCTAssertEqual(metadata.name, "Codex")
-        XCTAssertEqual(metadata.parameters.map(\.name), ["DATA_DIR", "AUTH_FILE", "STAT_PERIOD"])
-
-        let period = try XCTUnwrap(metadata.parameters.first(where: { $0.name == "STAT_PERIOD" }))
-        XCTAssertEqual(period.defaultValue, "7d")
-        XCTAssertEqual(period.options.map(\.value), ["none", "7d", "15d", "30d"])
+    func testQuotaPluginsMigrateOnlyChartParameters() throws {
+        let directory = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/BundledPlugins")
+        let plugins = [
+            ("claude", "PLAN", ["STAT_PERIOD", "DATA_DIR", "CLAUDE_ONLY"]),
+            ("codex", "AUTH_FILE", ["STAT_PERIOD", "DATA_DIR"]),
+            ("glm", "API_KEY", ["STAT_PERIOD"])
+        ]
+        for (provider, setting, retired) in plugins {
+            let path = directory.appendingPathComponent(provider + "-usage-plugin.py")
+            var values = Dictionary(uniqueKeysWithValues: retired.map { ($0, "old") })
+            values[setting] = "retained"
+            values["CUSTOM"] = "custom"
+            let plugin = PluginConfiguration(name: provider, executablePath: path.path, parameterValues: values)
+            let updated = plugin.reloadingMetadata()
+            let metadata = try XCTUnwrap(updated.metadata)
+            XCTAssertFalse(metadata.supportsCharts)
+            XCTAssertEqual(Set(metadata.retiredParameters), Set(retired))
+            XCTAssertEqual(metadata.parameters.map(\.name), [setting])
+            XCTAssertEqual(updated.parameterValues, [setting: "retained", "CUSTOM": "custom"])
+            XCTAssertEqual(updated.reloadingMetadata(), updated)
+        }
     }
 
     func testDuplicatePluginNamesGetNumbered() {

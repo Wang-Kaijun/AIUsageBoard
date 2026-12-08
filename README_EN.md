@@ -1,3 +1,39 @@
+# UsageBoard Local
+
+[中文](README.md) · [Upstream UsageBoard v1.0.13](https://github.com/marsmay/UsageBoard/tree/v1.0.13)
+
+A macOS menu bar app for AI subscription quotas, balances and reset times. Compact cards use equal-width bars. Green denotes five-hour quotas, blue weekly quotas, yellow monthly quotas and gray pay-as-you-go balances. Bright fill shows consumption. Balance labels show the amount remaining.
+
+| Service | Quota source |
+| --- | --- |
+| Claude | Automatic refresh reads the last local sample and its timestamp. The card’s **Refresh online** button explicitly makes one subscription query. |
+| Gemini | Reads the official usage page through a dedicated Chrome profile. Close the last sign-in window to finish setup. Subsequent refreshes run in the background. |
+| Antigravity | Reads the signed-in agy usage report and shows five-hour and weekly usage for the Gemini and Claude/GPT groups. |
+| Grok Build | Uses the local Cursor Agent monthly report by default. The plugin also supports monthly web data and shared weekly subscriptions. |
+| Codex, Zhipu, Kimi, MiniMax and others | Show quotas and plan details from the available sources. Codex can report reset credits and MiniMax supports locally saved reset cards. |
+
+The Claude, Codex and Zhipu cards no longer request a chart history range. Their quota windows retain the reset times reported by the service.
+
+## Build and install
+
+Use macOS 13 or later, a Swift 6.2 or newer toolchain, and Python 3 for plugins.
+
+```sh
+bash scripts/build-local.sh
+```
+
+Copy `dist/UsageBoard Local.app` to Applications and open it. This build uses the existing configuration under `~/Library/Application Support/UsageBoard/`. The script builds and ad-hoc signs the local app. The upstream update feed is disabled by default for this build.
+
+Eight built-in plugins, including Claude and Codex, ship with the app. The additional Gemini, Antigravity and Grok Build scripts, their support module and the Gemini sign-in launcher are in `Plugins/`. To install them, copy the three scripts, the `usageboard_support` directory and `登录 Gemini 账户.command` together into the UsageBoard plugins directory and add the scripts in Settings. [Plugin guide](Plugins/README.md)
+
+```sh
+python3 -B -m unittest discover -s Tests/PluginTests
+swift test
+```
+
+<details>
+<summary>Original v1.0.13 documentation, screenshots and plugin protocol</summary>
+
 # UsageBoard
 
 **[中文](README.md)** · [Homepage](https://usageboard.may.ltd/)
@@ -351,3 +387,5 @@ See the [architecture guide](docs/architecture.md) for layering, data flow, and 
 ## License
 
 [MIT](LICENSE)
+
+</details>

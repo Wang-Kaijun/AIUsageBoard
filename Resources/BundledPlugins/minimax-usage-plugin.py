@@ -10,6 +10,7 @@
 #   "description@zh-Hans": "查询 MiniMax Coding Plan 用量",
 #   "description@en": "Query MiniMax Coding Plan usage",
 #   "parameters": [
+#     {"name":"RESET_CARDS_FILE","type":"file","label":"重置卡清单（可选）","label@en":"Reset-card inventory (optional)","required":false},
 #     {
 #       "name": "API_KEY",
 #       "label": "Api Key",
@@ -18,21 +19,6 @@
 #       "type": "secret",
 #       "required": true,
 #       "placeholder": "MiniMax API Key"
-#     },
-#     {
-#       "name": "PLAN",
-#       "label": "Subscription Plan",
-#       "label@zh-Hans": "订阅计划",
-#       "label@en": "Subscription Plan",
-#       "type": "choice",
-#       "required": false,
-#       "defaultValue": "plus",
-#       "options": [
-#         {"label": "None",  "label@zh-Hans": "无",    "label@en": "None",  "value": "none"},
-#         {"label": "Plus",  "label@zh-Hans": "Plus",  "label@en": "Plus",  "value": "plus"},
-#         {"label": "Max",   "label@zh-Hans": "Max",   "label@en": "Max",   "value": "max"},
-#         {"label": "Ultra", "label@zh-Hans": "Ultra", "label@en": "Ultra", "value": "ultra"}
-#       ]
 #     }
 #   ]
 # }
@@ -44,9 +30,11 @@ from __future__ import annotations
 import os
 import sys
 from datetime import datetime, timedelta, timezone
+from http.client import HTTPException
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from _reset_cards import read_reset_cards
 from _common import (  # noqa: E402
     app_language,
     color_for_pct,
@@ -145,11 +133,35 @@ def build_items(payload: dict[str, Any], language: str, translate: Any) -> list[
     return output
 
 
-def plan_badge(params: dict[str, str]) -> str | None:
-    plan = params.get("PLAN", "plus").lower()
-    if plan == "none":
+def current_plan_name(payload: Any) -> str | None:
+    if not isinstance(payload, dict) or (payload.get("base_resp") or {}).get("status_code") != 0:
         return None
-    return plan.capitalize()
+    current = payload.get("current_subscribe")
+    if not isinstance(current, dict):
+        return None
+    combo_id = current.get("curr_subscribe_combo_id")
+    if not combo_id or str(combo_id) == "0":
+        return None
+    expires = numeric(current.get("current_subscribe_end_time_ts"))
+    if expires:
+        expires = expires / 1000 if expires > 1e11 else expires
+        if expires <= datetime.now(timezone.utc).timestamp():
+            return None
+    title = current.get("current_subscribe_title")
+    card = payload.get("current_combo_card")
+    if not title and isinstance(card, dict) and str(card.get("combo_id")) == str(combo_id):
+        title = card.get("title")
+    return title.strip() if isinstance(title, str) and title.isprintable() and 0 < len(title.strip()) <= 64 else None
+
+
+def subscription_name(api_key: str) -> str | None:
+    url = ("https://www.minimaxi.com/v1/api/openplatform/charge/combo/cycle_audio_resource_package"
+           "?biz_line=2&resource_package_type=7&cycle_type=1")
+    try:
+        payload = fetch_json(url, headers={"Authorization": f"Bearer {api_key}", "Accept": "application/json"}, timeout=2)
+        return current_plan_name(payload)
+    except (OSError, ValueError, TypeError, AttributeError, HTTPException):
+        return None
 
 
 def main() -> int:
@@ -192,7 +204,7 @@ def main() -> int:
 
     if not items:
         return failure(translate(language, "no_quota_items"))
-    return success(items, badge=plan_badge(params))
+    return success(items, badge=subscription_name(api_key), credits=read_reset_cards(params))
 
 
 if __name__ == "__main__":

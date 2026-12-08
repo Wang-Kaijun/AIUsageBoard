@@ -26,19 +26,12 @@ struct DashboardView: View {
                 switch mode {
                 case .grouped:
                     MeasuredScrollView(maxHeight: maximumHeight) {
-                        VStack(spacing: 8) {
+                        VStack(spacing: 6) {
                             ForEach(enabledPlugins) { plugin in
-                                PluginGroupView(
-                                    snapshot: store.snapshot(for: plugin),
-                                    language: store.activeLanguage,
-                                    chartMode: store.configuration.chartMode,
-                                    nextRefreshAt: store.nextRefreshAt[plugin.id]
-                                ) {
-                                    store.refresh(pluginID: plugin.id, force: true)
-                                }
+                                pluginCard(plugin)
                             }
                         }
-                        .padding(10)
+                        .padding(8)
                     }
                     .background(UB.Canvas.canvasBackground)
                 case .tabs:
@@ -80,15 +73,8 @@ struct DashboardView: View {
                             }
                             Divider()
                             if let plugin = selectedPlugin {
-                                PluginGroupView(
-                                    snapshot: store.snapshot(for: plugin),
-                                    language: store.activeLanguage,
-                                    chartMode: store.configuration.chartMode,
-                                    nextRefreshAt: store.nextRefreshAt[plugin.id]
-                                ) {
-                                    store.refresh(pluginID: plugin.id, force: true)
-                                }
-                                .padding(10)
+                                pluginCard(plugin)
+                                    .padding(8)
                             }
                         }
                     }
@@ -101,6 +87,19 @@ struct DashboardView: View {
         .onChange(of: enabledPluginIDs) { _ in
             ensureSelectedTab()
         }
+    }
+
+    private func pluginCard(_ plugin: PluginConfiguration) -> some View {
+        PluginGroupView(
+            snapshot: store.snapshot(for: plugin),
+            language: store.activeLanguage,
+            chartMode: store.configuration.chartMode,
+            nextRefreshAt: store.nextRefreshAt[plugin.id],
+            onRefresh: { store.refresh(pluginID: plugin.id, force: true) },
+            onOnlineRefresh: plugin.metadata?.supportsOnlineRefresh == true ? {
+                store.refresh(pluginID: plugin.id, force: true, onlineRefresh: true)
+            } : nil
+        )
     }
 
     private var selectedPlugin: PluginConfiguration? {

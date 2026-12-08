@@ -153,6 +153,8 @@ struct AppLocalization {
         case .noPluginsTitle: return "No Plugins"
         case .noPluginsDescription: return "Add plugins in Settings to show usage."
         case .refresh: return "Refresh"
+        case .refreshOnline: return "Refresh online"
+        case .refreshOnlineHelp: return "Query subscription usage online once"
         case .waitingRefresh: return "Waiting"
         case .pluginFailed: return "Plugin execution failed"
         case .noUsageData: return "No usage data"
@@ -241,6 +243,8 @@ struct AppLocalization {
         case .noPluginsTitle: return "暂无插件"
         case .noPluginsDescription: return "在设置中添加插件后显示用量。"
         case .refresh: return "刷新"
+        case .refreshOnline: return "联网更新"
+        case .refreshOnlineHelp: return "向服务商查询一次订阅额度"
         case .waitingRefresh: return "等待刷新"
         case .pluginFailed: return "插件执行失败"
         case .noUsageData: return "暂无用量数据"
@@ -328,6 +332,8 @@ struct AppLocalization {
         case noPluginsTitle
         case noPluginsDescription
         case refresh
+        case refreshOnline
+        case refreshOnlineHelp
         case waitingRefresh
         case pluginFailed
         case noUsageData

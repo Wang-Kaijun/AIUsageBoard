@@ -1,39 +1,107 @@
 import SwiftUI
 import UsageBoardCore
 
-struct UsageItemRow: View {
-    var item: UsageItem
+struct UsageMetricsView: View {
+    var items: [UsageItem]
+    var credits: [PluginResetCredit]
     var language: AppLanguage
+    @Binding var isExpanded: Bool
+
+    private var sortedCredits: [PluginResetCredit] {
+        credits.sorted { ($0.expiresAt ?? .distantFuture) < ($1.expiresAt ?? .distantFuture) }
+    }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text(item.name)
-                .font(UB.Font.label)
-                .foregroundStyle(UB.Text.supporting)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(width: 92, alignment: .leading)
-                // 固定宽度截断后，悬浮提示是查看完整名称的唯一途径。
-                .help(item.name)
-
-            UsageProgressBar(value: item.progress, label: item.displayValue(), color: item.color)
-                .frame(height: 18)
-                .layoutPriority(1)
-
-            Text(item.resetText(language: language))
-                .font(UB.Font.caption)
-                .help(item.resetText(language: language))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .foregroundStyle(UB.Text.supporting)
-                .frame(width: 78, alignment: .trailing)
+        VStack(alignment: .leading, spacing: 7) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 212), spacing: 22, alignment: .bottomLeading)],
+                      alignment: .leading, spacing: 7) {
+                ForEach(items) { item in
+                    UsageItemRow(meter: UsageMeter(item, language: language), language: language)
+                }
+                if !credits.isEmpty {
+                    ResetCreditsDisclosure(credits: sortedCredits, language: language, isExpanded: $isExpanded)
+                }
+            }
+            if isExpanded && !credits.isEmpty {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
+                    ForEach(sortedCredits) { credit in
+                        ResetCreditCard(credit: credit, language: language)
+                    }
+                }
+            }
         }
-        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-struct ResetCreditsSection: View {
+struct UsageItemRow: View {
+    var meter: UsageMeter
+    var language: AppLanguage
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    name.fixedSize()
+                    Spacer(minLength: 0)
+                    reset
+                    amount.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        name
+                        Spacer(minLength: 0)
+                        amount.layoutPriority(1)
+                    }
+                    reset
+                }
+            }
+            UsageProgressBar(value: meter.usedFraction, color: meter.kind.color)
+                .accessibilityHidden(true)
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var name: some View {
+        Text(meter.item.name)
+            .font(UB.Font.label)
+            .foregroundStyle(UB.Text.supporting)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+            .help(meter.item.name)
+    }
+
+    private var amount: some View {
+        Text(meter.item.displayValue())
+            .font(.system(size: 12, weight: .semibold))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .help(meter.balanceHelp(language: language) ?? meter.item.displayValue())
+    }
+
+    @ViewBuilder private var reset: some View {
+        let time = meter.item.resetText(language: language)
+        if time != "--" {
+            let description = language == .en ? "Resets \(time)" : "\(time) 重置"
+            HStack(spacing: 3) {
+                Image(systemName: "clock")
+                    .font(.system(size: 9))
+                Text(time)
+                    .font(UB.Font.caption)
+                    .monospacedDigit()
+            }
+            .foregroundStyle(.secondary)
+            .fixedSize()
+            .help(description)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(description)
+        }
+    }
+}
+
+private struct ResetCreditsDisclosure: View {
     var credits: [PluginResetCredit]
     var language: AppLanguage
     @Binding var isExpanded: Bool
@@ -41,52 +109,51 @@ struct ResetCreditsSection: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var strings: AppLocalization { AppLocalization(language: language) }
-    private var sortedCredits: [PluginResetCredit] {
-        credits.sorted { ($0.expiresAt ?? .distantFuture) < ($1.expiresAt ?? .distantFuture) }
+    private var recordDate: String? {
+        guard let observed = credits.compactMap(\.observedAt).min() else { return nil }
+        let date = observed.formatted(.dateTime.month(.defaultDigits).day(.defaultDigits).hour().minute())
+        return language == .en ? "Recorded \(date)" : "\(date) 记录"
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button {
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                    isExpanded.toggle()
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "ticket")
-                        .accessibilityHidden(true)
-                    Text("\(strings.text(.resetCards)) ×\(credits.count)")
-                        .layoutPriority(1)
-                    Spacer(minLength: 4)
-                    if let credit = sortedCredits.first, credit.expiresAt != nil {
+        Button {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                isExpanded.toggle()
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "ticket")
+                    .accessibilityHidden(true)
+                Text("\(strings.text(.resetCards)) ×\(credits.count)")
+                    .layoutPriority(1)
+                Spacer(minLength: 2)
+                if let recordDate {
+                    Text(recordDate)
+                        .monospacedDigit()
+                        .help(recordDate)
+                } else if let credit = credits.first, credit.expiresAt != nil {
+                    ViewThatFits(in: .horizontal) {
                         Text(strings.resetCardsSummary(remaining: credit.remainingText(language: language)))
-                            .foregroundStyle(credit.urgency().foregroundColor(in: colorScheme))
-                            .monospacedDigit()
+                            .fixedSize()
+                        Text(credit.remainingText(language: language))
                     }
-                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
-                        .frame(width: 10)
-                        .accessibilityHidden(true)
+                    .monospacedDigit()
+                    .foregroundStyle(credit.urgency().foregroundColor(in: colorScheme))
                 }
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .frame(minHeight: 24)
-                .contentShape(Rectangle())
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .frame(width: 10)
+                    .accessibilityHidden(true)
             }
-            .buttonStyle(.plain)
-            .help(strings.resetCardsAction(isExpanded: isExpanded))
-            .accessibilityValue(strings.disclosureState(isExpanded: isExpanded))
-
-            if isExpanded {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
-                    ForEach(sortedCredits) { credit in
-                        ResetCreditCard(credit: credit, language: language)
-                    }
-                }
-                .padding(.top, 4)
-            }
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .frame(minHeight: 22)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .help(strings.resetCardsAction(isExpanded: isExpanded))
+        .accessibilityValue(strings.disclosureState(isExpanded: isExpanded))
     }
 }
 
@@ -167,66 +234,19 @@ private extension PluginResetCredit.ResetCreditUrgency {
 
 struct UsageProgressBar: View {
     var value: Double
-    var label: String
-    var color: String?
+    var color: Color
 
     var body: some View {
         GeometryReader { proxy in
             let ratio = max(0, min(value, 1))
-            let width = ratio * proxy.size.width
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: UB.Radius.bar, style: .continuous)
-                    .fill(resolvedColor.opacity(0.16))
+                    .fill(color.opacity(0.24))
                 RoundedRectangle(cornerRadius: UB.Radius.bar, style: .continuous)
-                    .fill(resolvedColor)
-                    .frame(width: width)
-                valueLabel
-                    .foregroundStyle(Color.primary)
-                valueLabel
-                    .foregroundStyle(fillTextColor)
-                    .mask(alignment: .leading) {
-                        Rectangle().frame(width: width)
-                    }
+                    .fill(color)
+                    .frame(width: ratio * proxy.size.width)
             }
         }
-        .frame(minWidth: 80, idealHeight: 18, maxHeight: 18)
-        .clipShape(RoundedRectangle(cornerRadius: UB.Radius.bar, style: .continuous))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
-    }
-
-    private var valueLabel: some View {
-        Text(label)
-            .font(.system(size: 11, weight: .semibold))
-            .monospacedDigit()
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-            .frame(maxWidth: .infinity, alignment: .center)
-    }
-
-    private var fillTextColor: Color {
-        [Color.yellow, .orange, .green].contains(resolvedColor) ? .black : .white
-    }
-
-    private var resolvedColor: Color {
-        if let override = color?.lowercased(), let c = mapOverride(override) {
-            return c
-        }
-        let pct = value * 100
-        if pct >= 100 { return .red }
-        if pct >= 80 { return .orange }
-        if pct >= 60 { return .yellow }
-        return .blue
-    }
-
-    private func mapOverride(_ name: String) -> Color? {
-        switch name {
-        case "red": return .red
-        case "orange": return .orange
-        case "yellow": return .yellow
-        case "green": return .green
-        case "blue": return .blue
-        default: return nil
-        }
+        .frame(height: 4)
     }
 }

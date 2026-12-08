@@ -44,13 +44,14 @@ FAKE_USAGE = {
 }
 
 
-def run_main(argv_extra=None, fake_response=None):
+def run_main(argv_extra=None, fake_response=None, profile=None):
     """Run plugin main() with given argv, optionally patching fetch_usage, return parsed stdout JSON."""
     argv = ["kimi-usage-plugin.py"] + (argv_extra or [])
     with patch("sys.argv", argv):
         with patch("sys.stdout", new_callable=StringIO) as mock_out:
             if fake_response is not None:
-                with patch.object(plugin, "fetch_usage", return_value=fake_response):
+                with patch.object(plugin, "fetch_usage", return_value=fake_response), \
+                     patch.object(plugin, "fetch_json", return_value=profile):
                     try:
                         plugin.main()
                     except SystemExit:
@@ -206,62 +207,35 @@ class TestBuildItems(unittest.TestCase):
 class TestMainFlow(unittest.TestCase):
     """main() with patched fetch_usage produces success payload and resolves badge."""
 
-    def test_success_output_has_schema_version_and_badge(self):
-        output = run_main(["--usageboard-param", "API_KEY=fake",
-                           "--usageboard-param", "PLAN=Pro"], fake_response=FAKE_USAGE)
-        self.assertIn("schemaVersion", output)
-        self.assertEqual(output["badge"], "Pro")
-        self.assertEqual(output["badgeColor"], "blue")
-        self.assertEqual(len(output["items"]), 2)
+    def test_active_plan_comes_from_profile_for_the_configured_key(self):
+        for name in ("Moderato", "Plus", "Vivace"):
+            with self.subTest(name=name):
+                result = run_main(["--usageboard-param", "API_KEY=fake", "--usageboard-param", "PLAN=Max"],
+                                  FAKE_USAGE, {"user_level_name": name})
+                self.assertEqual(result["badge"], name)
+                self.assertEqual(result["schemaVersion"], 1)
+                self.assertEqual(len(result["items"]), 2)
 
-    def test_configured_plans_set_badge_with_existing_colors(self):
-        # FAKE_USAGE 携带旧版 user.membership 字段，验证响应中的会员等级被完全忽略。
-        for plan, color in [("Go", "gray"), ("Plus", "indigo"),
-                            ("Pro", "blue"), ("Max", "orange")]:
-            with self.subTest(plan=plan):
-                output = run_main(["--usageboard-param", "API_KEY=fake",
-                                   "--usageboard-param", f"PLAN={plan}"], fake_response=FAKE_USAGE)
-                self.assertEqual(output["badge"], plan)
-                self.assertEqual(output["badgeColor"], color)
-                self.assertEqual(len(output["items"]), 2)
+    def test_missing_profile_keeps_quota_and_ignores_legacy_plan_setting(self):
+        for profile in (None, [], {"nickname": "Pro"}, {"user_level_name": "  "}):
+            result = run_main(["--usageboard-param", "API_KEY=fake", "--usageboard-param", "PLAN=Plus"],
+                              FAKE_USAGE, profile)
+            self.assertNotIn("badge", result)
+            self.assertNotIn("badgeColor", result)
+            self.assertEqual(len(result["items"]), 2)
 
-    def test_invalid_configured_plan_omits_badge(self):
-        # 旧版套餐名（Andante/Adagio 等）与未知值均视为无效，直接省略徽标。
-        for plan in ["", "unknown", "Andante", "Adagio"]:
-            output = run_main(["--usageboard-param", "API_KEY=fake",
-                               "--usageboard-param", f"PLAN={plan}"], fake_response=FAKE_USAGE)
-            self.assertNotIn("badge", output)
-            self.assertNotIn("badgeColor", output)
+    def test_profile_uses_same_key_and_tolerates_transport_failure(self):
+        with patch.object(plugin, "fetch_json", side_effect=TimeoutError) as fetch:
+            self.assertIsNone(plugin.membership_name("example"))
+        self.assertEqual(fetch.call_args.args[0], "https://api.kimi.com/coding/v1/me")
+        self.assertEqual(fetch.call_args.kwargs["headers"]["Authorization"], "Bearer example")
 
-    def test_plan_metadata_exposes_four_choices_in_scanned_header(self):
-        lines = PLUGIN_PATH.read_text().splitlines()[:80]
+    def test_metadata_offers_no_default_tier(self):
+        lines = PLUGIN_PATH.read_text().splitlines()[:65]
         start = lines.index("# UsageBoardPlugin:")
         end = lines.index("# /UsageBoardPlugin")
         metadata = json.loads("\n".join(line[2:] for line in lines[start + 1:end]))
-        plan = metadata["parameters"][0]
-        self.assertEqual(plan["name"], "PLAN")
-        self.assertEqual(plan["type"], "choice")
-        self.assertEqual(plan["defaultValue"], "Go")
-        self.assertEqual([o["value"] for o in plan["options"]],
-                         ["Go", "Plus", "Pro", "Max"])
-        self.assertEqual(metadata["parameters"][1]["name"], "API_KEY")
-
-    def test_response_membership_level_is_ignored(self):
-        # 旧版响应即使携带有效 user.membership.level 也不再产生徽标，套餐仅来自手动配置。
-        output = run_main(["--usageboard-param", "API_KEY=fake"], fake_response=FAKE_USAGE)
-        self.assertEqual(len(output["items"]), 2)
-        self.assertNotIn("badge", output)
-        self.assertNotIn("badgeColor", output)
-
-    def test_current_usage_response_without_user_keeps_quotas_without_guessing_plan(self):
-        payload = dict(FAKE_USAGE)
-        del payload["user"]
-        payload["usages"] = {"limit_5h": {"used_ratio": 0}, "limit_7d": {"used_ratio": 0.5}}
-        payload["booster_wallet"] = {"balance": {"subscriptionId": "not-a-plan"}}
-        output = run_main(["--usageboard-param", "API_KEY=fake"], fake_response=payload)
-        self.assertEqual(len(output["items"]), 2)
-        self.assertNotIn("badge", output)
-        self.assertNotIn("badgeColor", output)
+        self.assertEqual([p["name"] for p in metadata["parameters"]], ["API_KEY"])
 
 
 if __name__ == "__main__":

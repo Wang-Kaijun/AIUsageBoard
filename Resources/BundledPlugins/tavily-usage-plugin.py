@@ -139,7 +139,9 @@ def main() -> int:
 
     if not items:
         return failure(translate(language, "no_quota_items"))
-    return success(items)
+    plan = payload["account"].get("current_plan")
+    badge = plan.strip() if isinstance(plan, str) and plan.isprintable() and 0 < len(plan.strip()) <= 64 else None
+    return success(items, badge=badge)
 
 
 if __name__ == "__main__":

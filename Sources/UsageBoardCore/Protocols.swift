@@ -26,6 +26,13 @@ extension PluginStateStore: PluginStateStoring {}
 
 public protocol PluginExecuting: Sendable {
     func run(configuration: PluginConfiguration, displayName: String, language: AppLanguage) -> PluginSnapshot
+    func run(configuration: PluginConfiguration, displayName: String, language: AppLanguage, onlineRefresh: Bool) -> PluginSnapshot
+}
+
+public extension PluginExecuting {
+    func run(configuration: PluginConfiguration, displayName: String, language: AppLanguage, onlineRefresh: Bool) -> PluginSnapshot {
+        run(configuration: configuration, displayName: displayName, language: language)
+    }
 }
 
 extension PluginExecutor: PluginExecuting {}

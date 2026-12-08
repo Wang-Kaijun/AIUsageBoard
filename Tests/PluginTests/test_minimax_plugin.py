@@ -80,6 +80,7 @@ def run_plugin_with_interpreter(interpreter: Path) -> dict:
         plugin = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(plugin)
         plugin.fetch_remains = lambda api_key: payload
+        plugin.subscription_name = lambda api_key: "M Plan Go"
         sys.argv = ["minimax-usage-plugin.py", "--usageboard-param", "API_KEY=fake"]
         raise SystemExit(plugin.main())
         """
@@ -122,7 +123,7 @@ class TestMiniMaxInterpreterCompatibility(unittest.TestCase):
             with self.subTest(interpreter=str(interpreter)):
                 output = run_plugin_with_interpreter(interpreter)
                 self.assertEqual(output["schemaVersion"], 1)
-                self.assertEqual(output["badge"], "Plus")
+                self.assertEqual(output["badge"], "M Plan Go")
                 self.assertEqual(len(output["items"]), 4)
                 first = output["items"][0]
                 self.assertEqual(first["displayStyle"], "percent")
@@ -167,6 +168,7 @@ class TestBaseRespHandling(unittest.TestCase):
         argv = ["minimax-usage-plugin.py", "--usageboard-param", "API_KEY=fake"]
         with patch.object(sys, "argv", argv), \
              patch.object(self.plugin, "fetch_remains", return_value=payload), \
+             patch.object(self.plugin, "subscription_name", return_value=None), \
              patch("sys.stdout", new_callable=StringIO) as out:
             self.plugin.main()
         return json.loads(out.getvalue())
@@ -208,6 +210,29 @@ class TestBaseRespHandling(unittest.TestCase):
         items = self.plugin.build_items({"model_remains": models}, "zh-Hans", self.plugin.make_translator({}))
         self.assertIn("unknown", items[0]["name"])
         self.assertIn("unknown", items[0]["id"])
+
+
+class TestCurrentSubscription(unittest.TestCase):
+    def test_uses_current_plan_and_ignores_offers_and_next_renewal(self):
+        plugin = load_plugin()
+        payload = {"base_resp": {"status_code": 0}, "cycle_resource_packages": [{"title": "Ultra"}],
+                   "current_subscribe": {"curr_subscribe_combo_id": "7", "current_subscribe_title": "M Plan Go",
+                                         "next_subscribe_title": "Max"},
+                   "current_combo_card": {"combo_id": "7", "title": "Go"}}
+        self.assertEqual(plugin.current_plan_name(payload), "M Plan Go")
+        del payload["current_subscribe"]["current_subscribe_title"]
+        self.assertEqual(plugin.current_plan_name(payload), "Go")
+        payload["current_combo_card"]["combo_id"] = "8"
+        self.assertIsNone(plugin.current_plan_name(payload))
+        payload["current_subscribe"].update(current_subscribe_title="Expired", current_subscribe_end_time_ts=1)
+        self.assertIsNone(plugin.current_plan_name(payload))
+        del payload["current_subscribe"]
+        self.assertIsNone(plugin.current_plan_name(payload))
+
+    def test_profile_failure_omits_tier(self):
+        plugin = load_plugin()
+        with patch.object(plugin, "fetch_json", side_effect=TimeoutError):
+            self.assertIsNone(plugin.subscription_name("example"))
 
 
 if __name__ == "__main__":

@@ -21,9 +21,9 @@
 #     },
 #     {
 #       "name": "LIMIT",
-#       "label": "Amount Limit",
-#       "label@zh-Hans": "金额上限",
-#       "label@en": "Amount Limit",
+#       "label": "Reference balance",
+#       "label@zh-Hans": "余额参考额度（与余额同币种）",
+#       "label@en": "Reference amount (in balance currency)",
 #       "type": "integer",
 #       "required": false,
 #       "defaultValue": "100",
@@ -36,6 +36,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import sys
 from typing import Any
@@ -75,7 +76,7 @@ def parse_limit(raw: str) -> float:
         value = float(raw)
     except (TypeError, ValueError):
         return DEFAULT_LIMIT
-    return value if value > 0 else DEFAULT_LIMIT
+    return value if math.isfinite(value) and value > 0 else DEFAULT_LIMIT
 
 
 def fetch_balance(api_key: str) -> dict[str, Any]:
@@ -90,7 +91,12 @@ def build_items(data: dict[str, Any], language: str, limit_amount: float, transl
     items: list[dict] = []
     for info in data.get("balance_infos", []):
         currency = info.get("currency", "CNY")
-        total_balance = float(info.get("total_balance", "0"))
+        try:
+            total_balance = float(info["total_balance"])
+        except (TypeError, KeyError, ValueError):
+            continue
+        if not math.isfinite(total_balance):
+            continue
         suffix = f" ({currency})" if currency != "CNY" else ""
         items.append({
             "id": f"balance-{currency}",
@@ -125,7 +131,9 @@ def main() -> int:
     except Exception:
         return failure(translate(language, "usage_parse_failed"))
 
-    return success(items)
+    if not items:
+        return failure(translate(language, "usage_parse_failed"))
+    return success(items, badge="Pay as you go" if language == "en" else "按量付费", badgeColor="gray")
 
 
 if __name__ == "__main__":

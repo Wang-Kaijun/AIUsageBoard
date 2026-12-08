@@ -27,103 +27,57 @@ def load_plugin():
 plugin = load_plugin()
 
 
-class TestPlanAndStatsNone(unittest.TestCase):
-    def _run_main(self, params, isdir=True, cache_return=None, cache_side_effect=None):
-        argv = ["claude"]
-        for key, value in params:
-            argv += ["--usageboard-param", f"{key}={value}"]
-        with patch.object(sys, "argv", argv), \
-             patch.object(plugin.os.path, "isdir", return_value=isdir), \
-             patch.object(plugin, "maintain_cache", side_effect=cache_side_effect, return_value=cache_return) as cache_mock, \
-             patch("sys.stdout", new_callable=StringIO) as out:
+class TestRetiredChartSettings(unittest.TestCase):
+    def test_no_subscription_does_not_scan_sessions(self):
+        for extra in ([], ["STAT_PERIOD=none"], ["STAT_PERIOD=7d", "DATA_DIR=  "], ["STAT_PERIOD=30d", "CLAUDE_ONLY=true"]):
+            with self.subTest(extra=extra):
+                argv = ["claude", "--usageboard-param", "PLAN=none"]
+                for value in extra:
+                    argv += ["--usageboard-param", value]
+                with patch.object(sys, "argv", argv), patch.object(plugin, "maintain_cache") as scan, patch("sys.stdout", new_callable=StringIO) as out:
+                    plugin.main()
+                output = json.loads(out.getvalue())
+                self.assertEqual(output["items"], [])
+                self.assertNotIn("chart", output)
+                scan.assert_not_called()
+
+    def test_legacy_data_directory_does_not_block_quota(self):
+        argv = ["claude", "--usageboard-param", "DATA_DIR=/missing/sessions", "--usageboard-param", "STAT_PERIOD=15d"]
+        reading = plugin.quota.Reading(sample={"at": 1700000000, "data": {"five_hour": {"utilization": 23}}}, plan="Max")
+        with patch.object(sys, "argv", argv), patch.object(plugin.quota, "poll", return_value=reading) as poll, \
+             patch.object(plugin, "maintain_cache") as scan, patch("sys.stdout", new_callable=StringIO) as out:
             plugin.main()
-        return json.loads(out.getvalue()), cache_mock
-
-    def test_plan_and_stats_none_returns_no_content(self):
-        output, cache_mock = self._run_main(
-            [("PLAN", "none"), ("STAT_PERIOD", "none")],
-            isdir=False,  # data dir is not required when stats are off
-            cache_side_effect=AssertionError("should not scan"),
-        )
-
-        self.assertEqual(output["items"], [])
+        poll.assert_called_once_with(online=False, fetch=None)
+        output = json.loads(out.getvalue())
+        self.assertTrue(output["badge"].startswith("Max · "))
+        self.assertEqual(output["items"][0]["used"], 23)
         self.assertNotIn("chart", output)
-        cache_mock.assert_not_called()
-
-    def test_plan_none_with_stats_keeps_chart_only(self):
-        output, cache_mock = self._run_main(
-            [("PLAN", "none"), ("STAT_PERIOD", "7d")],
-            cache_return={},
-        )
-
-        self.assertEqual(output["items"], [])
-        self.assertIn("chart", output)
-
-    def test_empty_data_dir_param_falls_back_to_default(self):
-        # 空 DATA_DIR 不得退化为进程 CWD，应与缺省一样解析到 ~/.claude。
-        _, cache_mock = self._run_main(
-            [("PLAN", "none"), ("STAT_PERIOD", "7d"), ("DATA_DIR", "")],
-            cache_return={},
-        )
-        expected = plugin.os.path.realpath(plugin.os.path.expanduser("~/.claude"))
-        self.assertEqual(cache_mock.call_args.args[0], expected)
-
-    def test_whitespace_data_dir_param_falls_back_to_default(self):
-        _, cache_mock = self._run_main(
-            [("PLAN", "none"), ("STAT_PERIOD", "7d"), ("DATA_DIR", "  ")],
-            cache_return={},
-        )
-        expected = plugin.os.path.realpath(plugin.os.path.expanduser("~/.claude"))
-        self.assertEqual(cache_mock.call_args.args[0], expected)
-        cache_mock.assert_called_once()
+        scan.assert_not_called()
 
 
-class TestBadgePlanFallback(unittest.TestCase):
-    def _run_main(self, params, oauth_data):
-        argv = ["claude", "--usageboard-param", "STAT_PERIOD=none"]
-        for key, value in params:
-            argv += ["--usageboard-param", f"{key}={value}"]
-        with patch.object(sys, "argv", argv), \
-             patch.object(plugin, "load_oauth_token", return_value="token"), \
-             patch.object(plugin, "fetch_oauth_usage", return_value=(oauth_data, 200)), \
+class TestQuotaSource(unittest.TestCase):
+    def run_main(self, args, reading):
+        with patch.object(sys, "argv", ["claude", *args]), patch.object(plugin.quota, "poll", return_value=reading) as poll, \
              patch("sys.stdout", new_callable=StringIO) as out:
             plugin.main()
-        return json.loads(out.getvalue())
+        return json.loads(out.getvalue()), poll
 
-    def test_valid_server_plan_type_wins(self):
-        output = self._run_main([("PLAN", "pro")], {"plan_type": "max"})
+    def test_normal_refresh_uses_latest_local_account_plan(self):
+        reading = plugin.quota.Reading(sample={"at": 1700000000, "data": {"five_hour": {"utilization": 0}, "plan_type": "pro"}}, plan="Max 5x")
+        output, poll = self.run_main(["--usageboard-param", "PLAN=pro"], reading)
+        poll.assert_called_once_with(online=False, fetch=None)
+        self.assertTrue(output["badge"].startswith("Max 5x · "))
+        self.assertEqual(output["items"][0]["used"], 0)
 
-        self.assertEqual(output["badge"], "Max")
+    def test_old_manual_plan_does_not_invent_tier_for_empty_cache(self):
+        output, poll = self.run_main(["--usageboard-param", "PLAN=max"], plugin.quota.Reading())
+        poll.assert_called_once_with(online=False, fetch=None)
+        self.assertEqual(output["items"], [])
+        self.assertNotIn("max", output["badge"].lower())
 
-    def test_null_plan_type_falls_back_to_configured_plan(self):
-        output = self._run_main([("PLAN", "max")], {"plan_type": None})
-
-        self.assertEqual(output["badge"], "Max")
-
-    def test_missing_plan_type_falls_back_to_configured_plan(self):
-        output = self._run_main([("PLAN", "max")], {"five_hour": {"utilization": 10}})
-
-        self.assertEqual(output["badge"], "Max")
-
-    def test_empty_plan_type_falls_back_to_configured_plan(self):
-        output = self._run_main([("PLAN", "max")], {"plan_type": "  "})
-
-        self.assertEqual(output["badge"], "Max")
-
-    def test_null_plan_type_without_plan_param_falls_back_to_default(self):
-        output = self._run_main([], {"plan_type": None})
-
-        self.assertEqual(output["badge"], "Pro")
-
-    def test_null_plan_type_with_empty_plan_param_falls_back_to_default(self):
-        output = self._run_main([("PLAN", "")], {"plan_type": None})
-
-        self.assertEqual(output["badge"], "Pro")
-
-    def test_null_plan_type_with_whitespace_plan_falls_back_to_default(self):
-        output = self._run_main([("PLAN", "  ")], {"plan_type": None})
-
-        self.assertEqual(output["badge"], "Pro")
+    def test_only_manual_request_provides_an_online_fetch(self):
+        _, poll = self.run_main(["--usageboard-refresh-online"], plugin.quota.Reading())
+        poll.assert_called_once_with(online=True, fetch=plugin.fetch_signed_in_usage)
 
 
 class TestTranslateSignature(unittest.TestCase):
@@ -1012,9 +966,12 @@ class TestClassifierStats(unittest.TestCase):
                 json.dumps({"type": "user", "cwd": str(project)}) + "\n")
             self.assertEqual(plugin.maintain_cache(data)[day]["claude-sonnet-4-5"]["input"], 100)
 
-    def test_none_does_not_scan_classifier_logs(self):
-        with patch.object(plugin, "classifier_records", side_effect=AssertionError("must not scan")):
-            TestPlanAndStatsNone()._run_main([("PLAN", "none"), ("STAT_PERIOD", "none")])
+    def test_legacy_period_does_not_scan_classifier_logs(self):
+        argv = ["claude", "--usageboard-param", "PLAN=none", "--usageboard-param", "STAT_PERIOD=30d"]
+        with patch.object(sys, "argv", argv), patch("sys.stdout", new_callable=StringIO), \
+             patch.object(plugin, "classifier_records") as records:
+            plugin.main()
+        records.assert_not_called()
 
     def test_previous_cache_rebuild_discovers_cwd_with_old_mtime(self):
         now = datetime.now(timezone.utc) - timedelta(seconds=1)

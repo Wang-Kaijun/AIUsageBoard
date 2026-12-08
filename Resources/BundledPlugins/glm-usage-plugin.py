@@ -6,9 +6,11 @@
 #   "name@zh-Hans": "智谱",
 #   "name@en": "Zhipu",
 #   "icon": "icons/light/zhipu-color.png",
-#   "description": "查询智谱 / ZAI Coding Plan 用量和 token 统计",
-#   "description@zh-Hans": "查询智谱 / ZAI Coding Plan 用量和 token 统计",
-#   "description@en": "Query Zhipu / ZAI Coding Plan usage and token stats",
+#   "description": "查询智谱 / ZAI Coding Plan 额度和重置时间",
+#   "description@zh-Hans": "查询智谱 / ZAI Coding Plan 额度和重置时间",
+#   "description@en": "Query Zhipu / ZAI Coding Plan quotas and reset times",
+#   "supportsCharts": false,
+#   "retiredParameters": ["STAT_PERIOD"],
 #   "parameters": [
 #     {
 #       "name": "API_KEY",
@@ -17,21 +19,6 @@
 #       "type": "secret",
 #       "required": true,
 #       "placeholder": "Coding Plan API Key"
-#     },
-#     {
-#       "name": "STAT_PERIOD",
-#       "label": "统计周期",
-#       "label@zh-Hans": "统计周期",
-#       "label@en": "Stats Period",
-#       "type": "choice",
-#       "required": true,
-#       "defaultValue": "7d",
-#       "options": [
-#         {"label": "无",    "label@zh-Hans": "无",    "label@en": "None",     "value": "none"},
-#         {"label": "7 天",  "label@zh-Hans": "7 天",  "label@en": "7 days",  "value": "7d"},
-#         {"label": "15 天", "label@zh-Hans": "15 天", "label@en": "15 days", "value": "15d"},
-#         {"label": "30 天", "label@zh-Hans": "30 天", "label@en": "30 days", "value": "30d"}
-#       ]
 #     }
 #   ]
 # }
@@ -300,6 +287,8 @@ def build_items(payload: dict[str, Any], language: str) -> tuple[list[dict[str, 
     badge = data.get("level")
     if not isinstance(badge, str):
         badge = None
+    elif badge.lower() in ("lite", "pro", "max"):
+        badge = badge.capitalize()
 
     output: list[dict[str, Any]] = []
 
@@ -777,9 +766,6 @@ def chart_message(message: str, period: str, buckets: list[datetime], bucket_uni
 def main() -> int:
     params = parse_usageboard_params(sys.argv[1:])
     api_key = require_api_key(params)
-    period = params.get("STAT_PERIOD", "7d").lower()
-    if period not in ("none", "7d", "15d", "30d"):
-        period = "7d"
     language = app_language(params)
     translate = make_translator(TRANSLATIONS)
 
@@ -798,15 +784,7 @@ def main() -> int:
     if not items:
         return failure(translate(language, "no_quota_items"))
 
-    chart = None
-    if period != "none":
-        _, _, buckets, bucket_unit = stat_range(period)
-        try:
-            daily = maintain_chart_cache(api_key, language)
-            chart = build_chart_from_cache(daily, period, language)
-        except Exception:
-            chart = chart_message(translate(language, "stats_query_failed"), period, buckets, bucket_unit)
-    return success(items, badge=badge, chart=chart)
+    return success(items, badge=badge)
 
 
 if __name__ == "__main__":

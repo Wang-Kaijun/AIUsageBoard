@@ -54,13 +54,25 @@ package_app_bundle() {
     rm -rf "$APP_BUNDLE/Contents/Resources/Plugins/__pycache__"
     cp "$PROJECT_DIR/Resources/UsageBoard.icns" "$APP_BUNDLE/Contents/Resources/UsageBoard.icns"
     cp "$PROJECT_DIR/Resources/PluginAuthoringGuide.html" "$APP_BUNDLE/Contents/Resources/PluginAuthoringGuide.html"
+    if [ -f "$PROJECT_DIR/LICENSE" ]; then
+        cp "$PROJECT_DIR/LICENSE" "$APP_BUNDLE/Contents/Resources/LICENSE"
+    fi
     cp "$PROJECT_DIR/Resources/BundledPlugins/"*.py "$APP_BUNDLE/Contents/Resources/Plugins/"
+    if [ -d "$PROJECT_DIR/Resources/BundledPlugins/_claude_support" ]; then
+        mkdir -p "$APP_BUNDLE/Contents/Resources/Plugins/_claude_support"
+        cp "$PROJECT_DIR/Resources/BundledPlugins/_claude_support/"*.py \
+            "$PROJECT_DIR/Resources/BundledPlugins/_claude_support/LICENSE" \
+            "$APP_BUNDLE/Contents/Resources/Plugins/_claude_support/"
+    fi
     rm -rf "$APP_BUNDLE/Contents/Resources/icons"
     mkdir -p "$APP_BUNDLE/Contents/Resources/icons"
     cp -R "$PROJECT_DIR/Resources/icons/." "$APP_BUNDLE/Contents/Resources/icons/"
 
-    /usr/libexec/PlistBuddy -c "Add :UBUpdateCheckURL string ${UPDATE_CHECK_URL}" "$PLIST" 2>/dev/null \
-        || /usr/libexec/PlistBuddy -c "Set :UBUpdateCheckURL ${UPDATE_CHECK_URL}" "$PLIST"
+    if [ -n "$UPDATE_CHECK_URL" ]; then
+        /usr/bin/plutil -replace UBUpdateCheckURL -string "$UPDATE_CHECK_URL" "$PLIST"
+    else
+        /usr/libexec/PlistBuddy -c 'Delete :UBUpdateCheckURL' "$PLIST" 2>/dev/null || true
+    fi
 
     codesign --force --deep --sign - "$APP_BUNDLE"
     codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE" 2>&1 | tail -1

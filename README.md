@@ -1,3 +1,39 @@
+# UsageBoard Local
+
+[English](README_EN.md) · [原版 UsageBoard v1.0.13](https://github.com/marsmay/UsageBoard/tree/v1.0.13)
+
+这个 macOS 菜单栏应用集中显示 AI 服务的订阅额度、余额与重置时间。卡片采用紧凑布局和等长用量条。绿色代表 5 小时额度，蓝色代表周额度，黄色代表月额度，灰色代表按量预算或余额。亮段表示已用，余额数字显示实际剩余金额。
+
+| 服务 | 本版的读取方式 |
+| --- | --- |
+| Claude | 自动刷新只读本机已有的额度和采样时间。点击卡片的「联网更新」才会向订阅接口查询一次。 |
+| Gemini | 专用 Chrome 会话读取官方用量页。登录后关掉最后一个专用窗口即可，后续刷新在后台运行。 |
+| Antigravity | 读取已登录的 agy 用量报告。Gemini 和 Claude/GPT 两组模型分别展示 5 小时和每周已用额度。 |
+| Grok Build | 默认使用本机 Cursor Agent 的月度用量。插件设置也支持月度网页数据及统一订阅共享周额度。 |
+| Codex、智谱、Kimi、MiniMax 等 | 显示数据源提供的额度和套餐信息。Codex 可显示可用重置卡，MiniMax 支持本地重置卡清单。 |
+
+Claude、Codex 和智谱的设置中已移除走势图统计周期。各额度窗口的重置时间随服务数据刷新。
+
+## 构建与使用
+
+需要 macOS 13 或更新版本、Swift 6.2 或更新工具链，以及用于运行插件的 Python 3。
+
+```sh
+bash scripts/build-local.sh
+```
+
+构建产物是 `dist/UsageBoard Local.app`。将它复制到「应用程序」后打开即可。本地版沿用 `~/Library/Application Support/UsageBoard/` 的配置。此构建脚本仅打包并进行本地签名，默认关闭上游更新源。
+
+Claude、Codex 等八个内置插件随应用提供。Gemini、Antigravity 和 Grok Build 的脚本、公共模块和 Gemini 登录工具在 `Plugins/` 中。安装步骤和各数据源说明见[扩展插件说明](Plugins/README.md)。
+
+```sh
+python3 -B -m unittest discover -s Tests/PluginTests
+swift test
+```
+
+<details>
+<summary>原版 v1.0.13 文档（含原版界面和插件协议）</summary>
+
 # UsageBoard
 
 **[English](README_EN.md)** · [项目主页](https://usageboard.may.ltd/)
@@ -351,3 +387,5 @@ dist/
 ## 许可证
 
 [MIT](LICENSE)
+
+</details>

@@ -6,20 +6,12 @@
 #   "name@zh-Hans": "Codex",
 #   "name@en": "Codex",
 #   "icon": "icons/light/codex-color.png",
-#   "description": "查询 OpenAI Codex CLI 用量和统计",
-#   "description@zh-Hans": "查询 OpenAI Codex CLI 用量和统计",
-#   "description@en": "Query OpenAI Codex CLI usage and stats",
+#   "description": "查询 OpenAI Codex CLI 订阅额度",
+#   "description@zh-Hans": "查询 OpenAI Codex CLI 订阅额度",
+#   "description@en": "Query OpenAI Codex CLI subscription quotas",
+#   "supportsCharts": false,
+#   "retiredParameters": ["DATA_DIR", "STAT_PERIOD"],
 #   "parameters": [
-#     {
-#       "name": "DATA_DIR",
-#       "label": "数据目录",
-#       "label@zh-Hans": "数据目录",
-#       "label@en": "Data Directory",
-#       "type": "directory",
-#       "required": false,
-#       "defaultValue": "~/.codex",
-#       "placeholder": "~/.codex"
-#     },
 #     {
 #       "name": "AUTH_FILE",
 #       "label": "认证文件",
@@ -29,21 +21,6 @@
 #       "required": false,
 #       "defaultValue": "~/.codex/auth.json",
 #       "placeholder": "~/.codex/auth.json"
-#     },
-#     {
-#       "name": "STAT_PERIOD",
-#       "label": "统计周期",
-#       "label@zh-Hans": "统计周期",
-#       "label@en": "Stats Period",
-#       "type": "choice",
-#       "required": false,
-#       "defaultValue": "7d",
-#       "options": [
-#         {"label": "无",    "label@zh-Hans": "无",    "label@en": "None",     "value": "none"},
-#         {"label": "7 天",  "label@zh-Hans": "7 天",  "label@en": "7 days",  "value": "7d"},
-#         {"label": "15 天", "label@zh-Hans": "15 天", "label@en": "15 days", "value": "15d"},
-#         {"label": "30 天", "label@zh-Hans": "30 天", "label@en": "30 days", "value": "30d"}
-#       ]
 #     }
 #   ]
 # }
@@ -720,11 +697,6 @@ def main() -> int:
     params = parse_usageboard_params(sys.argv[1:])
     language = app_language(params)
     auth_file = params.get("AUTH_FILE", "") or "~/.codex/auth.json"
-    data_dir = os.path.realpath(os.path.expanduser(params.get("DATA_DIR", "") or "~/.codex"))
-    period = params.get("STAT_PERIOD", "7d").lower()
-    if period not in ("none", "7d", "15d", "30d"):
-        period = "7d"
-    enable_stats = period != "none"
 
     auth = load_auth(auth_file)
     if not auth:
@@ -759,19 +731,20 @@ def main() -> int:
     except Exception:
         return failure(translate(language, "usage_parse_failed"))
 
-    chart = None
-    if enable_stats:
-        try:
-            daily = maintain_chart_cache(data_dir, language)
-            chart = build_chart_from_cache(daily, period, language)
-        except Exception:
-            _, _, buckets, bucket_unit = stat_range(period)
-            chart = chart_message(translate(language, "stats_parse_failed"), period, buckets, bucket_unit)
-
     if not items:
         return failure(translate(language, "no_quota_data"))
     credits = collect_reset_credits(credits_result, credits_deadline)
-    return success(items, badge=badge, chart=chart, credits=credits)
+    return success(items, badge=chatgpt_plan_name(badge), credits=credits)
+
+
+def chatgpt_plan_name(raw: str | None) -> str | None:
+    if not isinstance(raw, str) or not raw.isprintable() or not 0 < len(raw.strip()) <= 64:
+        return None
+    names = {"free": "Free", "go": "Go", "plus": "Plus", "pro": "Pro",
+             "prolite": "Pro Lite", "pro_lite": "Pro Lite", "promax": "Pro Max",
+             "team": "Business", "business": "Business", "enterprise": "Enterprise",
+             "edu": "Edu", "education": "Edu"}
+    return names.get(raw.strip().lower(), raw.strip())
 
 
 if __name__ == "__main__":

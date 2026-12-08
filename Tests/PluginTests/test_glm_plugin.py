@@ -38,8 +38,9 @@ class TestStatsPeriodNone(unittest.TestCase):
         argv = [
             "glm",
             "--usageboard-param", "API_KEY=test-key",
-            "--usageboard-param", f"STAT_PERIOD={period}",
         ]
+        if period is not None:
+            argv += ["--usageboard-param", f"STAT_PERIOD={period}"]
         with patch.object(sys, "argv", argv), \
              patch.object(plugin, "fetch_limits", return_value=self.LIMITS_PAYLOAD), \
              patch.object(plugin, "maintain_chart_cache", side_effect=cache_side_effect, return_value=cache_return) as cache_mock, \
@@ -58,12 +59,15 @@ class TestStatsPeriodNone(unittest.TestCase):
         self.assertEqual(len(output["items"]), 1)
         cache_mock.assert_not_called()
 
-    def test_default_period_still_builds_chart(self):
-        code, output, cache_mock = self._run_main("7d", cache_return={})
-
-        self.assertEqual(code, 0)
-        self.assertIn("chart", output)
-        cache_mock.assert_called_once()
+    def test_default_and_legacy_ranges_do_not_request_model_history(self):
+        for period in (None, "7d", "15d", "30d"):
+            with self.subTest(period=period), patch.object(plugin, "fetch_model_usage") as history:
+                code, output, cache_mock = self._run_main(period)
+                self.assertEqual(code, 0)
+                self.assertEqual(output["items"][0]["used"], 42)
+                self.assertNotIn("chart", output)
+                history.assert_not_called()
+                cache_mock.assert_not_called()
 
 
 class TestQuotaKind(unittest.TestCase):

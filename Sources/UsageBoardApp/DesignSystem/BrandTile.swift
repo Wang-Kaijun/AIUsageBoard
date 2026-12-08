@@ -2,6 +2,14 @@ import AppKit
 import SwiftUI
 
 enum BrandIconSource {
+    // Older external plugins point at installed app icons. Prefer the compact marks
+    // shipped by the local host; the same plugin file also works in the original app.
+    private static let appMarks = [
+        "/Applications/Gemini.app/Contents/Resources/AppIcon.icns": "gemini-mark.png",
+        "/Applications/Antigravity.app/Contents/Resources/icon.icns": "antigravity-mark.png",
+        "/Applications/Grok Build.app/Contents/Resources/Cursor.icns": "grok-build-mark.png"
+    ]
+
     static var resourceDirectoryURL: URL {
         if let resources = Bundle.main.resourceURL,
            FileManager.default.fileExists(atPath: resources.appendingPathComponent("icons").path) {
@@ -16,7 +24,13 @@ enum BrandIconSource {
         isDark: Bool,
         resourceDirectoryURL: URL = resourceDirectoryURL
     ) -> URL? {
-        guard let iconPath, !iconPath.isEmpty else { return nil }
+        guard var iconPath, !iconPath.isEmpty else { return nil }
+        if let mark = appMarks[iconPath] {
+            let bundled = "icons/light/" + mark
+            if FileManager.default.fileExists(atPath: resourceDirectoryURL.appendingPathComponent(bundled).path) {
+                iconPath = bundled
+            }
+        }
         if let url = URL(string: iconPath), let scheme = url.scheme {
             return ["https", "http", "file"].contains(scheme.lowercased()) ? url : nil
         }
@@ -111,7 +125,7 @@ struct BrandTile: View {
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fit)
-                    .padding(size * 0.08)
+                    .padding(1)
             } else {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .fill(fallbackGradient)
@@ -121,11 +135,6 @@ struct BrandTile: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .stroke(Color.black.opacity(0.06), lineWidth: 0.5)
-        )
         .task(id: resolvedIconURL) {
             guard let url = resolvedIconURL else {
                 loadedImage = nil

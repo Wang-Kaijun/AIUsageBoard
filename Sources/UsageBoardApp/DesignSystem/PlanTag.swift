@@ -5,7 +5,7 @@ struct PlanTag: View {
     var colorName: String?
 
     var body: some View {
-        Text(text.uppercased())
+        Text(text)
             .font(.system(size: 9.5, weight: .bold))
             .tracking(0.5)
             .foregroundStyle(foreground)
@@ -19,6 +19,9 @@ struct PlanTag: View {
 
     private var palette: (bg: Color, fg: Color) {
         // 显式 colorName 优先（插件可指定任意支持的颜色）。
+        if colorName?.lowercased() == "yellow" {
+            return (UB.Tint.yellow.opacity(0.18), UB.Tint.yellowText)
+        }
         if let tint = Self.color(for: colorName) {
             return (tint.opacity(0.18), tint)
         }
@@ -48,7 +51,6 @@ struct PlanTag: View {
         case "teal": return .teal
         case "green": return .green
         case "red": return .red
-        case "yellow": return .yellow
         default: return nil
         }
     }
