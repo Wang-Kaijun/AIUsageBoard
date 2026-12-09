@@ -105,9 +105,9 @@ rm -rf "$ROOT"
 ROOT="$(make_project ok)"
 PLIST="$ROOT/dist/AIUsageBoard.app/Contents/Info.plist"
 (cd "$ROOT" && PATH="$ROOT/bin:$PATH" bash scripts/release.sh >/dev/null 2>&1)
-assert_eq "project version by default" "2.0.0" "$(plist_get CFBundleShortVersionString "$PLIST")"
-assert_eq "release archive name" "AIUsageBoard-2.0.0.zip" "$(basename "$ROOT"/dist/AIUsageBoard-*.zip)"
-assert_eq "new release download URL" "https://github.com/Wang-Kaijun/AIUsageBoard/releases/download/v2.0.0/AIUsageBoard-2.0.0.zip" \
+assert_eq "project version by default" "2.0.1" "$(plist_get CFBundleShortVersionString "$PLIST")"
+assert_eq "release archive name" "AIUsageBoard-2.0.1.zip" "$(basename "$ROOT"/dist/AIUsageBoard-*.zip)"
+assert_eq "new release download URL" "https://github.com/Wang-Kaijun/AIUsageBoard/releases/download/v2.0.1/AIUsageBoard-2.0.1.zip" \
     "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["downloadURL"])' "$ROOT/dist/version.json")"
 rm -rf "$ROOT"
 

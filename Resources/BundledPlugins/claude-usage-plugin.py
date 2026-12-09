@@ -159,7 +159,7 @@ def claude_cli_version():
         match = re.search(r"/(?:claude/versions|Caskroom/claude-code)/(\d+\.\d+\.\d+)(?:/claude)?$", str(binary))
         if match:
             return match[1]
-        for directory in binary.parents[:2]:
+        for directory in tuple(binary.parents)[:2]:
             if directory.name != "claude-code" or directory.parent.name != "@anthropic-ai":
                 continue
             package = quota.read_dict(directory / "package.json")

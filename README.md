@@ -2,7 +2,7 @@
 
 [English](README_EN.md) · [原版 UsageBoard v1.0.13](https://github.com/marsmay/UsageBoard/tree/v1.0.13) · [项目仓库](https://github.com/Wang-Kaijun/AIUsageBoard)
 
-AIUsageBoard 2.0.0 是基于 UsageBoard 开发的 macOS 菜单栏应用，用于集中查看 AI 服务的订阅额度、余额和重置时间。
+AIUsageBoard 2.0.1 是基于 UsageBoard 开发的 macOS 菜单栏应用，用于集中查看 AI 服务的订阅额度、余额和重置时间。
 
 ## 界面预览
 
@@ -312,17 +312,17 @@ swift build -c release                      # Release 构建
 bash scripts/build.sh                       # 本地构建、签名并启动 dist/AIUsageBoard.app
 ```
 
-`scripts/build-local.sh` 只构建并签名 `dist/AIUsageBoard.app`。`scripts/build.sh` 先等待正在运行的新应用退出，打包后启动。两个脚本默认使用版本 `2.0.0`，并支持通过第一个参数指定版本。可用 `UB_UPDATE_CHECK_URL` 配置更新源。
+`scripts/build-local.sh` 只构建并签名 `dist/AIUsageBoard.app`。`scripts/build.sh` 先等待正在运行的新应用退出，打包后启动。两个脚本默认使用版本 `2.0.1`，并支持通过第一个参数指定版本。可用 `UB_UPDATE_CHECK_URL` 配置更新源。
 
 ## 发布
 
 在本地打包应用、发行压缩包和更新清单。
 
 ```sh
-bash scripts/release.sh 2.0.0 "<更新说明>"
+bash scripts/release.sh 2.0.1 "<更新说明>"
 ```
 
-省略版本参数时，脚本使用项目的默认版本 `2.0.0`。产物为 `dist/AIUsageBoard-2.0.0.zip` 和 `dist/version.json`。发行包对应 [AIUsageBoard 的 GitHub Releases](https://github.com/Wang-Kaijun/AIUsageBoard/releases)。发行说明可以作为第二个参数传入，省略时取最近的 Git 标签之后的提交记录。
+省略版本参数时，脚本使用项目的默认版本 `2.0.1`。产物为 `dist/AIUsageBoard-2.0.1.zip` 和 `dist/version.json`。发行包对应 [AIUsageBoard 的 GitHub Releases](https://github.com/Wang-Kaijun/AIUsageBoard/releases)。发行说明可以作为第二个参数传入，省略时取最近的 Git 标签之后的提交记录。
 
 ## 项目结构
 

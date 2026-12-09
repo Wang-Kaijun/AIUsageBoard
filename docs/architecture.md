@@ -219,7 +219,7 @@ BrandTile 接受 HTTP(S)、绝对文件路径、file URL 和资源相对路径�
 
 检查和下载要求 HTTPS、无 URL 用户凭据以及成功 HTTP 状态，重定向最终 URL 也校验。Store 分别维护检查/安装忙碌状态。回滚判断基于脚本命令退出状态，不等于新 app 启动后的健康检查。当前下载限制不构成解压配额；仍未实施解压过程体积上限或独立发布者认证，发布及替换继续使用 ad-hoc 签名。
 
-`scripts/build-local.sh`、`scripts/build.sh` 和 `scripts/release.sh` 共用 `scripts/_package_common.sh`，默认将应用打包为 `AIUsageBoard.app`，版本为 `2.0.0`。构建成功后写入版本和 build 号，再复制资源、签名并校验。build 号按 UTC 分钟生成，可用 `APP_BUILD` 覆盖。默认构建使用空更新源，可通过 `UB_UPDATE_CHECK_URL` 配置。`build.sh` 先等待正在运行的应用退出，完成后启动新应用。
+`scripts/build-local.sh`、`scripts/build.sh` 和 `scripts/release.sh` 共用 `scripts/_package_common.sh`，默认将应用打包为 `AIUsageBoard.app`，版本为 `2.0.1`。构建成功后写入版本和 build 号，再复制资源、签名并校验。build 号按 UTC 分钟生成，可用 `APP_BUILD` 覆盖。默认构建使用空更新源，可通过 `UB_UPDATE_CHECK_URL` 配置。`build.sh` 先等待正在运行的应用退出，完成后启动新应用。
 
 `scripts/release.sh` 在本地生成 `AIUsageBoard-<version>.zip` 和 `version.json`。更新清单的下载地址指向 `Wang-Kaijun/AIUsageBoard` 的 GitHub Release。说明来自第二个参数或最近标签后的提交记录。
 

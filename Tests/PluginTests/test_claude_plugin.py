@@ -163,6 +163,22 @@ class TestFailureFormat(unittest.TestCase):
         self.assertNotIn("items", output)
 
 
+class TestClaudeCliVersion(unittest.TestCase):
+    def test_reads_npm_metadata_from_cli_parent(self):
+        with tempfile.TemporaryDirectory() as root:
+            package = Path(root) / "@anthropic-ai" / "claude-code"
+            binary = package / "bin" / "claude"
+            binary.parent.mkdir(parents=True)
+            binary.touch()
+            (package / "package.json").write_text(
+                json.dumps({"name": "@anthropic-ai/claude-code", "version": "2.1.280"}),
+                encoding="utf-8",
+            )
+
+            with patch.object(plugin.shutil, "which", return_value=str(binary)):
+                self.assertEqual(plugin.claude_cli_version(), "2.1.280")
+
+
 class TestFetchOauthUsageErrors(unittest.TestCase):
     def test_timeout_error_returns_timeout_code(self):
         with patch.object(plugin.urllib_request, "urlopen", side_effect=TimeoutError):
