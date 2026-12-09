@@ -2,7 +2,7 @@
 
 [中文](README.md) · [Upstream UsageBoard v1.0.13](https://github.com/marsmay/UsageBoard/tree/v1.0.13) · [Project repository](https://github.com/Wang-Kaijun/AIUsageBoard)
 
-AIUsageBoard 2.0.3 builds on UsageBoard to show AI subscription quotas, balances, and reset times in the macOS menu bar.
+AIUsageBoard 2.0.4 builds on UsageBoard to show AI subscription quotas, balances, and reset times in the macOS menu bar.
 
 ## Interface
 
@@ -312,17 +312,17 @@ swift build -c release                      # Release build
 bash scripts/build.sh                       # Build, sign, and launch dist/AIUsageBoard.app locally
 ```
 
-`scripts/build-local.sh` builds and signs `dist/AIUsageBoard.app`. `scripts/build.sh` waits for the running app to exit, then builds and launches the new bundle. Both scripts default to `2.0.3` and accept a version as the first argument. Set `UB_UPDATE_CHECK_URL` to configure an update feed.
+`scripts/build-local.sh` builds and signs `dist/AIUsageBoard.app`. `scripts/build.sh` waits for the running app to exit, then builds and launches the new bundle. Both scripts default to `2.0.4` and accept a version as the first argument. Set `UB_UPDATE_CHECK_URL` to configure an update feed.
 
 ## Release
 
 Build the application, release archive, and update manifest locally.
 
 ```sh
-bash scripts/release.sh 2.0.3 "<release notes>"
+bash scripts/release.sh 2.0.4 "<release notes>"
 ```
 
-The default version is `2.0.3`. The script creates `dist/AIUsageBoard-2.0.3.zip` and `dist/version.json`. The download link targets [AIUsageBoard on GitHub Releases](https://github.com/Wang-Kaijun/AIUsageBoard/releases). Pass release notes as the second argument or use the commits since the nearest Git tag.
+The default version is `2.0.4`. The script creates `dist/AIUsageBoard-2.0.4.zip` and `dist/version.json`. The download link targets [AIUsageBoard on GitHub Releases](https://github.com/Wang-Kaijun/AIUsageBoard/releases). Pass release notes as the second argument or use the commits since the nearest Git tag.
 
 ## Project Structure
 

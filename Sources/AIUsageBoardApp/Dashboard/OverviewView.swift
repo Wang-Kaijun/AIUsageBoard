@@ -29,7 +29,7 @@ struct OverviewView: View {
 
     private var fittedHeightLimit: CGFloat {
         guard dashboardContentHeight > 0 else { return maximumHeight }
-        return min(headerHeight + dashboardContentHeight + PopoverLayout.resizeHandleHeight, maximumHeight)
+        return min(headerHeight + dashboardContentHeight, maximumHeight)
     }
 
     var body: some View {
@@ -77,17 +77,19 @@ struct OverviewView: View {
                 )
             )
 
-            PopoverResizeHandle(
-                onResize: { draggedHeight = PopoverLayout.resizeHeight($0, maximumHeight: fittedHeightLimit) },
-                onResizeEnd: saveResize
-            )
-            .frame(maxWidth: .infinity)
-            .frame(height: PopoverLayout.resizeHandleHeight)
         }
         .frame(maxHeight: heightLimit)
         // Keep the hosting window's maximum height tied to the current content,
         // so a shorter tab can shrink a popover that previously grew taller.
         .fixedSize(horizontal: false, vertical: true)
+        .overlay(alignment: .bottom) {
+            PopoverResizeHandle(
+                onResize: { draggedHeight = PopoverLayout.resizeHeight($0, maximumHeight: fittedHeightLimit) },
+                onResizeEnd: saveResize
+            )
+            .frame(maxWidth: .infinity)
+            .frame(height: 6)
+        }
         .onPreferenceChange(PopoverHeaderHeightKey.self) { height in
             if height > 0, abs(headerHeight - height) > 0.5 {
                 headerHeight = height
@@ -116,7 +118,6 @@ enum PopoverLayout {
     static let width: CGFloat = 540
     static let initialHeight: CGFloat = 400
     static let initialVerticalInset: CGFloat = 32
-    static let resizeHandleHeight: CGFloat = 14
 
     static func width(for visibleScreenWidth: CGFloat) -> CGFloat {
         // Keep the popover's native window border inside narrow displays.
@@ -138,7 +139,7 @@ enum PopoverLayout {
     }
 
     static func dashboardMaximumHeight(popoverMaximumHeight: CGFloat, headerHeight: CGFloat) -> CGFloat {
-        max(popoverMaximumHeight - max(headerHeight, 0) - resizeHandleHeight, 0)
+        max(popoverMaximumHeight - max(headerHeight, 0), 0)
     }
 
     static func resizeHeight(_ height: CGFloat, maximumHeight: CGFloat) -> CGFloat {

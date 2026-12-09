@@ -94,8 +94,9 @@ rm -rf "$ROOT"
 # --- Case 2: successful build applies the explicit version ---
 ROOT="$(make_project ok)"
 PLIST="$ROOT/dist/AIUsageBoard.app/Contents/Info.plist"
-(cd "$ROOT" && PATH="$ROOT/bin:$PATH" bash scripts/release.sh 2.0.0 "1. 测试；" >/dev/null 2>&1)
+(cd "$ROOT" && UB_UPDATE_CHECK_URL=https://example.com/updates.json PATH="$ROOT/bin:$PATH" bash scripts/release.sh 2.0.0 "1. 测试；" >/dev/null 2>&1)
 assert_eq "explicit version written after build" "2.0.0" "$(plist_get CFBundleShortVersionString "$PLIST")"
+assert_eq "explicit update feed" "https://example.com/updates.json" "$(plist_get UBUpdateCheckURL "$PLIST")"
 assert_eq "binary replaced on success" "new-binary" "$(cat "$ROOT/dist/AIUsageBoard.app/Contents/MacOS/AIUsageBoard")"
 assert_eq "version.json records explicit version" '"latestVersion":"2.0.0"' \
     "$(grep '"latestVersion"' "$ROOT/dist/version.json" | tr -d ' ,')"
@@ -104,10 +105,12 @@ rm -rf "$ROOT"
 # --- Case 3: no argument uses the project version and new GitHub URL ---
 ROOT="$(make_project ok)"
 PLIST="$ROOT/dist/AIUsageBoard.app/Contents/Info.plist"
-(cd "$ROOT" && PATH="$ROOT/bin:$PATH" bash scripts/release.sh >/dev/null 2>&1)
-assert_eq "project version by default" "2.0.3" "$(plist_get CFBundleShortVersionString "$PLIST")"
-assert_eq "release archive name" "AIUsageBoard-2.0.3.zip" "$(basename "$ROOT"/dist/AIUsageBoard-*.zip)"
-assert_eq "new release download URL" "https://github.com/Wang-Kaijun/AIUsageBoard/releases/download/v2.0.3/AIUsageBoard-2.0.3.zip" \
+(cd "$ROOT" && unset UB_UPDATE_CHECK_URL && PATH="$ROOT/bin:$PATH" bash scripts/release.sh >/dev/null 2>&1)
+assert_eq "project version by default" "2.0.4" "$(plist_get CFBundleShortVersionString "$PLIST")"
+assert_eq "default GitHub update feed" "https://github.com/Wang-Kaijun/AIUsageBoard/releases/latest/download/version.json" \
+    "$(plist_get UBUpdateCheckURL "$PLIST")"
+assert_eq "release archive name" "AIUsageBoard-2.0.4.zip" "$(basename "$ROOT"/dist/AIUsageBoard-*.zip)"
+assert_eq "new release download URL" "https://github.com/Wang-Kaijun/AIUsageBoard/releases/download/v2.0.4/AIUsageBoard-2.0.4.zip" \
     "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["downloadURL"])' "$ROOT/dist/version.json")"
 rm -rf "$ROOT"
 

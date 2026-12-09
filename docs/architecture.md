@@ -182,7 +182,7 @@ App 采用 `.accessory` 激活策略，不占 Dock 位。AppDelegate 管理 NSSt
 启动使用纯 AppKit 生命周期，不声明 SwiftUI Settings scene。AppDelegate 在启动时安装 AppMenu 创建的中英文应用、编辑与窗口菜单；应用菜单含 Settings…（Cmd+,，沿 responder chain 调 AppDelegate.openSettings）与退出，窗口菜单提供 Cmd+W 关闭与 Cmd+M 最小化，编辑命令通过 nil target 沿 responder chain 送到当前输入框，保留撤销、重做、剪切、拷贝、粘贴和全选快捷键。
 
 - 设置窗口初始 800×520，最小 800×480；左侧导航栏宽 120，导航项图标 15 pt、文字 14 pt；插件列表宽 210。输入框和分段控件使用 regular 尺寸，开关使用 small，插件搜索框高 32 pt。
-- 弹出框随内容增减高度，默认可用到当前屏幕的可用高度。拖动底边可以收小并滚动查看超出的内容，向下拖到内容完全显示时恢复自适应高度。
+- 弹出框随内容增减高度，默认可用到当前屏幕的可用高度。可从底边任意位置拖动，收小后能滚动查看超出的内容，向下拖到内容完全显示时恢复自适应高度。
 - DashboardView 切换 grouped/tabs；PluginGroupView 展示图标、套餐、倒计时、用量和可折叠图表。重置卡默认收起为数量与最近到期摘要，整行点击展开按到期时间排序的两列卡片明细（每排两张，奇数张时最后一张左对齐）；常态使用次级文字色，临近到期才着色。
 - 倒计时、重置时间、用量项目名称和图表统计标题/单位共用 `UB.Text.supporting`（主文字色的 75% 不透明度），保持深浅主题下的可读性。
 - UsageProgressBar 显式 color 优先，status 不决定颜色。App 默认在 100% 切红，Python `_common.color_for` / `color_for_pct` 在 90% 切红；除 DeepSeek 外的七个内置插件使用后者显式给色，DeepSeek 按余额独立计算。完整阈值与 badgeColor 值域见插件编写说明。进度条文字按填充区域遮罩，黄/橙/绿填充上用黑字，其他填充上用白字，未填充区域用主文字色。
@@ -219,7 +219,7 @@ BrandTile 接受 HTTP(S)、绝对文件路径、file URL 和资源相对路径�
 
 检查和下载要求 HTTPS、无 URL 用户凭据以及成功 HTTP 状态，重定向最终 URL 也校验。Store 分别维护检查/安装忙碌状态。回滚判断基于脚本命令退出状态，不等于新 app 启动后的健康检查。当前下载限制不构成解压配额；仍未实施解压过程体积上限或独立发布者认证，发布及替换继续使用 ad-hoc 签名。
 
-`scripts/build-local.sh`、`scripts/build.sh` 和 `scripts/release.sh` 共用 `scripts/_package_common.sh`，默认将应用打包为 `AIUsageBoard.app`，版本为 `2.0.3`。构建成功后写入版本和 build 号，再复制资源、签名并校验。build 号按 UTC 分钟生成，可用 `APP_BUILD` 覆盖。默认构建使用空更新源，可通过 `UB_UPDATE_CHECK_URL` 配置。`build.sh` 先等待正在运行的应用退出，完成后启动新应用。
+`scripts/build-local.sh`、`scripts/build.sh` 和 `scripts/release.sh` 共用 `scripts/_package_common.sh`，默认将应用打包为 `AIUsageBoard.app`，版本为 `2.0.4`。构建成功后写入版本和 build 号，再复制资源、签名并校验。build 号按 UTC 分钟生成，可用 `APP_BUILD` 覆盖。发行脚本默认将更新源设为 GitHub 最新发行版的清单，本地构建的更新源默认为空。可通过 `UB_UPDATE_CHECK_URL` 覆盖更新源。`build.sh` 先等待正在运行的应用退出，完成后启动新应用。
 
 `scripts/release.sh` 在本地生成 `AIUsageBoard-<version>.zip` 和 `version.json`。更新清单的下载地址指向 `Wang-Kaijun/AIUsageBoard` 的 GitHub Release。说明来自第二个参数或最近标签后的提交记录。
 

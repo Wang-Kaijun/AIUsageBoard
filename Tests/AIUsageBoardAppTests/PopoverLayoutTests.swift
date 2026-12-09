@@ -118,7 +118,7 @@ final class PopoverLayoutTests: XCTestCase {
     func testDashboardHeightUsesRemainingPopoverBudget() {
         XCTAssertEqual(
             PopoverLayout.dashboardMaximumHeight(popoverMaximumHeight: 675, headerHeight: 45),
-            616
+            630
         )
     }
 

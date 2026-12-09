@@ -20,12 +20,6 @@ struct PopoverResizeHandle: NSViewRepresentable {
         var onResizeEnd: (() -> Void)?
         private var dragStart: (pointerY: CGFloat, contentHeight: CGFloat)?
 
-        override func draw(_ dirtyRect: NSRect) {
-            let grip = NSRect(x: bounds.midX - 16, y: bounds.midY - 1.5, width: 32, height: 3)
-            NSColor.secondaryLabelColor.setFill()
-            NSBezierPath(roundedRect: grip, xRadius: 1.5, yRadius: 1.5).fill()
-        }
-
         override func resetCursorRects() {
             addCursorRect(bounds, cursor: .resizeUpDown)
         }

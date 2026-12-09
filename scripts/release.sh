@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 PROJECT_DIR="$PWD"
 source "$PROJECT_DIR/scripts/_package_common.sh"
+export UB_UPDATE_CHECK_URL="${UB_UPDATE_CHECK_URL-$DEFAULT_UPDATE_CHECK_URL}"
 
 VERSION="${1:-$DEFAULT_VERSION}"
 validate_version "$VERSION"
