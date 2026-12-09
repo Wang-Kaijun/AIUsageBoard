@@ -130,6 +130,7 @@ struct AppLocalization {
         case .updateBadgeHint: return "Show a badge in the popover when an update is available"
         case .displayMode: return "Display Mode"
         case .displayModeHint: return "Show services in groups or tabs"
+        case .resizePopover: return "Drag to resize the popover"
         case .chartMode: return "Chart Mode"
         case .chartModeHint: return "Show statistics as lines or stacked bars"
         case .theme: return "Theme"
@@ -219,6 +220,7 @@ struct AppLocalization {
         case .updateBadgeHint: return "在主界面显示新版本提示"
         case .displayMode: return "显示模式"
         case .displayModeHint: return "按服务分组或通过标签页切换"
+        case .resizePopover: return "拖动调整弹出框高度"
         case .chartMode: return "图表模式"
         case .chartModeHint: return "以折线或堆叠直方展示统计数据"
         case .theme: return "主题"
@@ -307,6 +309,7 @@ struct AppLocalization {
         case updateBadgeHint
         case displayMode
         case displayModeHint
+        case resizePopover
         case chartMode
         case chartModeHint
         case language

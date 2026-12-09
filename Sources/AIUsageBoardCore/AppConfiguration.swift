@@ -37,6 +37,8 @@ public enum AppTheme: String, Codable, CaseIterable, Identifiable, Sendable {
 }
 
 public struct AppConfiguration: Codable, Equatable, Sendable {
+    public static let popoverMaximumHeightRange = 1...100
+
     public var schemaVersion: Int
     public var language: AppLanguage
     public var theme: AppTheme
@@ -45,6 +47,9 @@ public struct AppConfiguration: Codable, Equatable, Sendable {
     public var plugins: [PluginConfiguration]
     public var launchAtLogin: Bool
     public var showUpdateBadge: Bool
+    public var popoverMaximumHeightPercent: Int {
+        didSet { popoverMaximumHeightPercent = Self.clampedPopoverHeight(popoverMaximumHeightPercent) }
+    }
 
     public init(
         schemaVersion: Int = 1,
@@ -54,7 +59,8 @@ public struct AppConfiguration: Codable, Equatable, Sendable {
         chartMode: ChartMode = .line,
         plugins: [PluginConfiguration] = [],
         launchAtLogin: Bool = false,
-        showUpdateBadge: Bool = true
+        showUpdateBadge: Bool = true,
+        popoverMaximumHeightPercent: Int = AppConfiguration.popoverMaximumHeightRange.upperBound
     ) {
         self.schemaVersion = schemaVersion
         self.language = language
@@ -64,6 +70,7 @@ public struct AppConfiguration: Codable, Equatable, Sendable {
         self.plugins = plugins
         self.launchAtLogin = launchAtLogin
         self.showUpdateBadge = showUpdateBadge
+        self.popoverMaximumHeightPercent = Self.clampedPopoverHeight(popoverMaximumHeightPercent)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -75,6 +82,7 @@ public struct AppConfiguration: Codable, Equatable, Sendable {
         case plugins
         case launchAtLogin
         case showUpdateBadge
+        case popoverMaximumHeightPercent
     }
 
     public init(from decoder: Decoder) throws {
@@ -87,5 +95,11 @@ public struct AppConfiguration: Codable, Equatable, Sendable {
         plugins = try container.decodeIfPresent([PluginConfiguration].self, forKey: .plugins) ?? []
         launchAtLogin = try container.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? false
         showUpdateBadge = try container.decodeIfPresent(Bool.self, forKey: .showUpdateBadge) ?? true
+        let popoverHeight = try container.decodeIfPresent(Int.self, forKey: .popoverMaximumHeightPercent)
+        popoverMaximumHeightPercent = Self.clampedPopoverHeight(popoverHeight ?? Self.popoverMaximumHeightRange.upperBound)
+    }
+
+    private static func clampedPopoverHeight(_ percent: Int) -> Int {
+        min(max(percent, popoverMaximumHeightRange.lowerBound), popoverMaximumHeightRange.upperBound)
     }
 }

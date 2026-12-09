@@ -21,7 +21,8 @@ final class PopoverLayoutTests: XCTestCase {
                 store.setPluginEnabled(id: plugin.id, enabled: false)
             }
         }
-        let host = NSHostingView(rootView: OverviewView(store: store, maximumHeight: 600).frame(width: PopoverLayout.width))
+        let heightLimit = PopoverLayout.maximumHeight(for: 1200, percent: 50)
+        let host = NSHostingView(rootView: OverviewView(store: store, maximumHeight: heightLimit).frame(width: PopoverLayout.width))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host
         defer { window.contentView = nil }
@@ -38,12 +39,42 @@ final class PopoverLayoutTests: XCTestCase {
         XCTAssertLessThan(heights[0], 300)
         XCTAssertGreaterThan(heights[1], heights[0] + 100)
         XCTAssertEqual(heights[2], heights[0], accuracy: 1)
-        XCTAssertEqual(heights[3], 600, accuracy: 1)
+        XCTAssertEqual(heights[3], heightLimit, accuracy: 1)
         XCTAssertEqual(heights[4], heights[0], accuracy: 1)
     }
 
-    func testMaximumHeightUsesSeventyFivePercentOfVisibleScreen() {
-        XCTAssertEqual(PopoverLayout.maximumHeight(for: 900), 675)
+    func testMaximumHeightUsesConfiguredShareOfAvailableScreen() {
+        XCTAssertEqual(PopoverLayout.maximumHeight(for: 900), 900)
+        XCTAssertEqual(PopoverLayout.maximumHeight(for: 900, percent: 50), 450)
+        XCTAssertEqual(PopoverLayout.maximumHeight(for: 480, percent: 25), 120)
+    }
+
+    func testDraggingStopsAtTheMinimumAndTheFittedHeight() {
+        XCTAssertEqual(PopoverLayout.resizeHeight(25, maximumHeight: 440), 120)
+        XCTAssertEqual(PopoverLayout.resizeHeight(260, maximumHeight: 440), 260)
+        XCTAssertEqual(PopoverLayout.resizeHeight(800, maximumHeight: 440), 440)
+        XCTAssertEqual(PopoverLayout.resizeHeight(800, maximumHeight: 90), 90)
+    }
+
+    @MainActor
+    func testScrollViewportShrinksToShortContentAndCapsTallContent() async throws {
+        let heightLimit: CGFloat = 120
+        let host = NSHostingView(rootView: MeasuredScrollView(maxHeight: heightLimit) {
+            Color.clear.frame(width: 200, height: 40)
+        })
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 160), styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
+
+        for height in [CGFloat(40), 240, 40] {
+            host.rootView = MeasuredScrollView(maxHeight: heightLimit) {
+                Color.clear.frame(width: 200, height: height)
+            }
+            try await Task.sleep(for: .milliseconds(200))
+            host.layoutSubtreeIfNeeded()
+            XCTAssertEqual(host.fittingSize.height, min(height, heightLimit), accuracy: 1)
+        }
     }
 
     @MainActor
@@ -71,19 +102,23 @@ final class PopoverLayoutTests: XCTestCase {
         let window = try XCTUnwrap(controller.view.window)
         window.alphaValue = 0
 
-        for height in [PopoverLayout.maximumHeight(for: visible.height), 180, 320] {
+        let fullContentHeight = PopoverLayout.maximumContentHeight(for: window, windowHeightLimit: anchor.availableHeight)
+        for height in [fullContentHeight, 180, 320] {
             controller.rootView = Color.clear.frame(width: PopoverLayout.width, height: height)
             try await Task.sleep(for: .milliseconds(200))
             let frame = window.frame
             XCTAssertTrue(visible.insetBy(dx: -1, dy: -1).contains(frame))
             XCTAssertEqual(frame.maxY, min(rect.minY, visible.maxY), accuracy: 1)
+            if height == fullContentHeight {
+                XCTAssertEqual(frame.height, anchor.availableHeight, accuracy: 1)
+            }
         }
     }
 
     func testDashboardHeightUsesRemainingPopoverBudget() {
         XCTAssertEqual(
             PopoverLayout.dashboardMaximumHeight(popoverMaximumHeight: 675, headerHeight: 45),
-            630
+            616
         )
     }
 

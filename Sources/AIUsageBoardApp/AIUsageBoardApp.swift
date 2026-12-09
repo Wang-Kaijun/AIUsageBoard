@@ -70,26 +70,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         guard let anchor = MenuBarPopoverAnchor(button: button, clickLocation: clickLocation) else { return }
         let newPopover = NSPopover()
         let width = PopoverLayout.width(for: anchor.screen.visibleFrame.width)
-        let maximumHeight = PopoverLayout.maximumHeight(for: anchor.screen.visibleFrame.height)
+        let windowHeightLimit = anchor.availableHeight
+        // Use a safe size until the popover window exposes its native frame insets.
+        let initialHeightLimit = max(windowHeightLimit - PopoverLayout.initialVerticalInset, 0)
         newPopover.contentSize = NSSize(
             width: width,
-            height: min(PopoverLayout.initialHeight, maximumHeight)
+            height: min(PopoverLayout.initialHeight, initialHeightLimit)
         )
         newPopover.behavior = .applicationDefined
         newPopover.animates = false
         newPopover.delegate = self
         newPopover.appearance = store.configuration.theme.appearance
-        let hostingController = NSHostingController(
-            rootView: OverviewView(store: store, maximumHeight: maximumHeight)
-                .environment(\.openSettings) { [weak self] in self?.openSettings() }
-                .frame(width: width)
-                .background(Color(nsColor: .windowBackgroundColor))
-        )
+        let hostingController = NSHostingController(rootView: popoverContent(width: width, maximumHeight: initialHeightLimit))
         hostingController.view.appearance = store.configuration.theme.appearance
         newPopover.contentViewController = hostingController
         popoverPlacement = anchor.show(newPopover, below: button)
+        if let window = hostingController.view.window {
+            let contentHeightLimit = PopoverLayout.maximumContentHeight(for: window, windowHeightLimit: windowHeightLimit)
+            hostingController.rootView = popoverContent(width: width, maximumHeight: contentHeightLimit)
+        }
         popover = newPopover
         startGlobalClickMonitor()
+    }
+
+    private func popoverContent(width: CGFloat, maximumHeight: CGFloat) -> some View {
+        OverviewView(store: store, maximumHeight: maximumHeight)
+            .environment(\.openSettings) { [weak self] in self?.openSettings() }
+            .frame(width: width)
+            .background(Color(nsColor: .windowBackgroundColor))
     }
 
     private func startGlobalClickMonitor() {

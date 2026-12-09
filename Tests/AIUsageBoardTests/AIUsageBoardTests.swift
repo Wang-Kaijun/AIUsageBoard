@@ -14,6 +14,7 @@ final class AIUsageBoardTests: XCTestCase {
         XCTAssertEqual(configuration.chartMode, .line)
         XCTAssertEqual(configuration.plugins.first?.refreshIntervalSeconds, 300)
         XCTAssertTrue(configuration.showUpdateBadge)
+        XCTAssertEqual(configuration.popoverMaximumHeightPercent, 100)
 
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("usageboard-\(UUID().uuidString).json")
         let store = ConfigStore(fileURL: url)
@@ -40,6 +41,18 @@ final class AIUsageBoardTests: XCTestCase {
         let decoded = try AIUsageBoardJSON.decoder().decode(AppConfiguration.self, from: data)
 
         XCTAssertFalse(decoded.showUpdateBadge)
+    }
+
+    func testConfigurationPersistsAndClampsPopoverHeight() throws {
+        var configuration = AppConfiguration(popoverMaximumHeightPercent: 55)
+        let data = try AIUsageBoardJSON.encoder().encode(configuration)
+        let decoder = AIUsageBoardJSON.decoder()
+        XCTAssertEqual(try decoder.decode(AppConfiguration.self, from: data).popoverMaximumHeightPercent, 55)
+
+        configuration.popoverMaximumHeightPercent = 150
+        XCTAssertEqual(configuration.popoverMaximumHeightPercent, 100)
+        let belowMinimum = Data(#"{"popoverMaximumHeightPercent":-1}"#.utf8)
+        XCTAssertEqual(try decoder.decode(AppConfiguration.self, from: belowMinimum).popoverMaximumHeightPercent, 1)
     }
 
     func testPluginsDirectoryIsNextToConfigurationFile() {

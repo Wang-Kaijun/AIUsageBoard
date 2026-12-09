@@ -21,7 +21,9 @@ struct DashboardView: View {
     var body: some View {
         Group {
             if enabledPlugins.isEmpty {
-                EmptyPluginsView()
+                MeasuredScrollView(maxHeight: maximumHeight) {
+                    EmptyPluginsView()
+                }
             } else {
                 switch mode {
                 case .grouped:

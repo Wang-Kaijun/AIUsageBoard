@@ -2,19 +2,11 @@ import SwiftUI
 
 struct MeasuredScrollView<Content: View>: View {
     var maxHeight: CGFloat
-    var minHeight: CGFloat = 100
     @ViewBuilder var content: Content
     @State private var contentHeight: CGFloat = 0
 
-    private var resolvedMaximumHeight: CGFloat {
-        max(maxHeight, 0)
-    }
-
-    private var resolvedMinimumHeight: CGFloat {
-        min(minHeight, resolvedMaximumHeight)
-    }
-
     var body: some View {
+        let viewportHeight = min(contentHeight > 0 ? contentHeight : 100, max(maxHeight, 0))
         ScrollView {
             content
                 .background(
@@ -23,11 +15,8 @@ struct MeasuredScrollView<Content: View>: View {
                     }
                 )
         }
-        .frame(
-            height: contentHeight > 0
-                ? min(max(contentHeight, resolvedMinimumHeight), resolvedMaximumHeight)
-                : resolvedMinimumHeight
-        )
+        .scrollIndicators(contentHeight > viewportHeight ? .visible : .hidden, axes: .vertical)
+        .frame(height: viewportHeight)
         .onPreferenceChange(ContentHeightKey.self) { height in
             if height > 0, abs(contentHeight - height) > 1 {
                 contentHeight = height

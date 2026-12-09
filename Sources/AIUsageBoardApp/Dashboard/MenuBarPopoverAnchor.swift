@@ -7,6 +7,11 @@ struct MenuBarPopoverAnchor {
     private let centerX: CGFloat
     private let menuBottom: CGFloat
 
+    var availableHeight: CGFloat {
+        let visible = screen.visibleFrame
+        return max(0, min(menuBottom, visible.maxY) - visible.minY)
+    }
+
     init?(button: NSView, clickLocation: NSPoint?) {
         guard let window = button.window else { return nil }
         let rect = window.convertToScreen(button.convert(button.bounds, to: nil))

@@ -19,6 +19,18 @@ struct OverviewView: View {
     @ObservedObject var store: AIUsageBoardStore
     var maximumHeight: CGFloat
     @State private var headerHeight: CGFloat = 39
+    @State private var dashboardContentHeight: CGFloat = 0
+    @State private var draggedHeight: CGFloat?
+
+    private var heightLimit: CGFloat {
+        let savedHeight = PopoverLayout.maximumHeight(for: maximumHeight, percent: store.configuration.popoverMaximumHeightPercent)
+        return PopoverLayout.resizeHeight(draggedHeight ?? savedHeight, maximumHeight: maximumHeight)
+    }
+
+    private var fittedHeightLimit: CGFloat {
+        guard dashboardContentHeight > 0 else { return maximumHeight }
+        return min(headerHeight + dashboardContentHeight + PopoverLayout.resizeHandleHeight, maximumHeight)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -60,12 +72,19 @@ struct OverviewView: View {
                 store: store,
                 mode: store.configuration.overviewDisplayMode,
                 maximumHeight: PopoverLayout.dashboardMaximumHeight(
-                    popoverMaximumHeight: maximumHeight,
+                    popoverMaximumHeight: heightLimit,
                     headerHeight: headerHeight
                 )
             )
+
+            PopoverResizeHandle(
+                onResize: { draggedHeight = PopoverLayout.resizeHeight($0, maximumHeight: fittedHeightLimit) },
+                onResizeEnd: saveResize
+            )
+            .frame(maxWidth: .infinity)
+            .frame(height: PopoverLayout.resizeHandleHeight)
         }
-        .frame(maxHeight: maximumHeight)
+        .frame(maxHeight: heightLimit)
         // Keep the hosting window's maximum height tied to the current content,
         // so a shorter tab can shrink a popover that previously grew taller.
         .fixedSize(horizontal: false, vertical: true)
@@ -74,25 +93,56 @@ struct OverviewView: View {
                 headerHeight = height
             }
         }
+        .onPreferenceChange(ContentHeightKey.self) { height in
+            if abs(dashboardContentHeight - height) > 1 {
+                dashboardContentHeight = height
+            }
+        }
+    }
+
+    private func saveResize() {
+        guard let draggedHeight, maximumHeight > 0 else { return }
+        self.draggedHeight = nil
+        // Reaching the full content height restores automatic sizing for other tabs too.
+        let percent = draggedHeight >= fittedHeightLimit - 1 ? 100 : Int((draggedHeight / maximumHeight * 100).rounded())
+        if store.configuration.popoverMaximumHeightPercent != percent {
+            store.configuration.popoverMaximumHeightPercent = percent
+            store.persistConfiguration()
+        }
     }
 }
 
 enum PopoverLayout {
     static let width: CGFloat = 540
     static let initialHeight: CGFloat = 400
-    static let maximumHeightRatio: CGFloat = 0.75
+    static let initialVerticalInset: CGFloat = 32
+    static let resizeHandleHeight: CGFloat = 14
 
     static func width(for visibleScreenWidth: CGFloat) -> CGFloat {
         // Keep the popover's native window border inside narrow displays.
         min(width, max(1, visibleScreenWidth - 32))
     }
 
-    static func maximumHeight(for visibleScreenHeight: CGFloat) -> CGFloat {
-        max(visibleScreenHeight, 0) * maximumHeightRatio
+    static func maximumHeight(
+        for availableHeight: CGFloat,
+        percent: Int = AppConfiguration.popoverMaximumHeightRange.upperBound
+    ) -> CGFloat {
+        max(availableHeight, 0) * CGFloat(percent) / 100
+    }
+
+    @MainActor
+    static func maximumContentHeight(for window: NSWindow, windowHeightLimit: CGFloat) -> CGFloat {
+        let frame = window.frame
+        let chromeHeight = max(frame.height - window.contentRect(forFrameRect: frame).height, 0)
+        return max(windowHeightLimit - chromeHeight, 0)
     }
 
     static func dashboardMaximumHeight(popoverMaximumHeight: CGFloat, headerHeight: CGFloat) -> CGFloat {
-        max(popoverMaximumHeight - max(headerHeight, 0), 0)
+        max(popoverMaximumHeight - max(headerHeight, 0) - resizeHandleHeight, 0)
+    }
+
+    static func resizeHeight(_ height: CGFloat, maximumHeight: CGFloat) -> CGFloat {
+        min(max(height, 120), max(maximumHeight, 0))
     }
 }
 
