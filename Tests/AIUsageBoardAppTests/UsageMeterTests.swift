@@ -9,6 +9,7 @@ final class UsageMeterTests: XCTestCase {
             ("claude-five-hour", "Current session", .fiveHour, .green),
             ("commandcode-five_hour", "用量", .fiveHour, .green),
             ("kimi-window-300", "用量", .fiveHour, .green),
+            ("kimi-monthly", "共享月用量", .monthly, UB.Tint.yellow),
             ("minimax-general-interval", "文本 (5小时)", .fiveHour, .green),
             ("gemini-5h", "Gemini", .fiveHour, .green),
             ("3p-5h", "Claude / GPT", .fiveHour, .green),

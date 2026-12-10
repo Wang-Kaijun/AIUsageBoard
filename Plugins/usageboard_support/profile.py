@@ -1,4 +1,4 @@
-"""Manage Chrome profiles used exclusively by the two usage readers."""
+"""Manage dedicated Chrome profiles for the usage readers."""
 
 from contextlib import contextmanager
 from pathlib import Path
@@ -12,7 +12,7 @@ from . import LoginRequired, SourceUnavailable
 
 PROFILE_ROOT = Path.home() / "Library/Application Support/UsageBoard/quota-profiles"
 CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
-NAMES = {"gemini": "gemini", "legacy": "grok-build", "weekly": "grok-build", "grok-bot": "grok-bot"}
+NAMES = {"gemini": "gemini", "kimi": "kimi", "legacy": "grok-build", "weekly": "grok-build", "grok-bot": "grok-bot"}
 
 
 def saved_gemini_profile(data):
@@ -20,6 +20,8 @@ def saved_gemini_profile(data):
 
 
 def login_needed(site="gemini"):
+    if site == "kimi":
+        return LoginRequired("请在 Kimi 插件设置中登录会员账号。", "Sign in from the Kimi plugin settings.")
     if site == "gemini":
         return LoginRequired("请双击「登录 Gemini 账户.command」，登录 Gemini 后再刷新。",
                              "Run 登录 Gemini 账户.command to sign in to Gemini, then refresh.")

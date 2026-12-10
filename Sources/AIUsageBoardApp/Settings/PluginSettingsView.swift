@@ -147,7 +147,8 @@ struct PluginSettingsView: View {
                                 enabled: pluginEnabledBinding(draft),
                                 pluginsDirectoryURL: store.pluginsDirectoryURL,
                                 language: store.activeLanguage,
-                                displayName: PluginDisplayNames.displayName(for: draft, language: store.activeLanguage)
+                                displayName: PluginDisplayNames.displayName(for: draft, language: store.activeLanguage),
+                                onMembershipSignIn: { store.refresh(pluginID: draft.id, force: true) }
                             ) {
                                 reloadDraftMetadata()
                             }

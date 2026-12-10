@@ -1,12 +1,14 @@
 """Tests for kimi-usage-plugin.py — run with: python3 -m unittest discover -s Tests/PluginTests"""
 
+import contextlib
 import importlib.util
 import json
 import sys
+import tempfile
 import unittest
 from io import StringIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 PLUGIN_PATH = Path(__file__).parent.parent.parent / "Resources" / "BundledPlugins" / "kimi-usage-plugin.py"
 
@@ -22,6 +24,7 @@ def load_plugin():
 
 
 plugin = load_plugin()
+from usageboard_support import chrome, login, profile
 
 # Legacy usage response including membership; current responses can omit user.
 FAKE_USAGE = {
@@ -71,6 +74,9 @@ def translate():
 class TestParseResetTime(unittest.TestCase):
     def test_z_suffix_kept(self):
         self.assertEqual(plugin.parse_reset_time("2026-07-24T14:16:52Z"), "2026-07-24T14:16:52Z")
+
+    def test_rpc_nanoseconds_on_system_python(self):
+        self.assertEqual(plugin.parse_reset_time("2026-07-24T14:16:52.123456789Z"), "2026-07-24T14:16:52.123456Z")
 
     def test_explicit_offset_kept(self):
         self.assertEqual(
@@ -128,7 +134,58 @@ class TestErrorFormat(unittest.TestCase):
 
 
 class TestBuildItems(unittest.TestCase):
-    """build_items parses the 5-hour window, weekly quota, and total quota."""
+    """Kimi Code windows and the shared membership pool have independent resets."""
+
+    def test_shared_monthly_is_not_added_to_the_code_share(self):
+        payload = {**FAKE_USAGE, "usages": {
+            "limit_5h": {"used_ratio": 0.125},
+            "limit_7d": {"used_ratio": 0.45},
+            "limit_month_total": {"used_ratio": "0.875", "reset_time": "2026-08-09T12:15:00Z"},
+            "limit_month_code": {"used_ratio": 0.2},
+        }}
+        output = run_main(["--usageboard-param", "API_KEY=fake"], payload, {"user_level_name": "Plus"})
+        items = output["items"]
+        self.assertEqual([item["id"] for item in items], ["kimi-window-300", "kimi-weekly", "kimi-monthly"])
+        self.assertEqual([item["used"] for item in items], [12.5, 45, 87.5])
+        self.assertEqual(items[0]["resetAt"], FAKE_USAGE["limits"][0]["detail"]["resetTime"])
+        self.assertEqual(items[1]["resetAt"], FAKE_USAGE["usage"]["resetTime"])
+        monthly = items[-1]
+        self.assertEqual(monthly["name"], "共享月用量")
+        self.assertEqual(monthly["limit"], 100)
+        self.assertEqual(monthly["displayStyle"], "percent")
+        self.assertEqual(monthly["resetAt"], "2026-08-09T12:15:00Z")
+        self.assertEqual(monthly["status"], "warning")
+        self.assertEqual(output["badge"], "Plus")
+
+    def test_ratio_only_plan_without_weekly_limit(self):
+        payload = {"usages": {
+            "limit_5h": {"used_ratio": 0, "reset_time": "2026-07-18T12:00:00Z"},
+            "limit_month_total": {"used_ratio": 0, "reset_time": "bad-date"},
+        }}
+        items = plugin.build_items(payload, "en", translate())
+        self.assertEqual([i["id"] for i in items], ["kimi-window-300", "kimi-monthly"])
+        self.assertEqual(items[0]["resetAt"], "2026-07-18T12:00:00Z")
+        self.assertEqual(items[1]["name"], "Shared monthly usage")
+        self.assertEqual(items[1]["used"], 0)
+        self.assertIsNone(items[1]["resetAt"])
+
+    def test_incomplete_monthly_data_never_implies_unused_quota(self):
+        for value in (None, True, "", "bad", -0.1, "NaN", "inf", {}, []):
+            with self.subTest(value=value):
+                payload = {**FAKE_USAGE, "usages": {
+                    "limit_month_total": {"used_ratio": value},
+                    "limit_month_code": {"used_ratio": 0.7},
+                }}
+                items = plugin.build_items(payload, "zh-Hans", translate())
+                self.assertEqual([i["id"] for i in items], ["kimi-window-300", "kimi-weekly"])
+
+    def test_monthly_exhaustion_is_independent_of_code_limits(self):
+        items = plugin.build_items({"usages": {
+            "limit_month_total": {"used_ratio": 1.02},
+            "limit_7d": {"used_ratio": 0},
+        }}, "en", translate())
+        self.assertEqual([i["used"] for i in items], [0, 100])
+        self.assertEqual(items[1]["status"], "critical")
 
     def test_parses_window_and_weekly(self):
         items = plugin.build_items(FAKE_USAGE, "zh-Hans", translate())
@@ -226,7 +283,7 @@ class TestMainFlow(unittest.TestCase):
 
     def test_profile_uses_same_key_and_tolerates_transport_failure(self):
         with patch.object(plugin, "fetch_json", side_effect=TimeoutError) as fetch:
-            self.assertIsNone(plugin.membership_name("example"))
+            self.assertIsNone(plugin.membership_name(plugin.fetch_profile("example")))
         self.assertEqual(fetch.call_args.args[0], "https://api.kimi.com/coding/v1/me")
         self.assertEqual(fetch.call_args.kwargs["headers"]["Authorization"], "Bearer example")
 
@@ -236,6 +293,77 @@ class TestMainFlow(unittest.TestCase):
         end = lines.index("# /UsageBoardPlugin")
         metadata = json.loads("\n".join(line[2:] for line in lines[start + 1:end]))
         self.assertEqual([p["name"] for p in metadata["parameters"]], ["API_KEY"])
+
+
+class TestMembershipLogin(unittest.TestCase):
+    def setUp(self):
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        self.ready = root / "kimi" / "initialized"
+        browser = root / "Chrome"
+        browser.touch()
+        stack.enter_context(patch.object(profile, "PROFILE_ROOT", root))
+        stack.enter_context(patch.object(profile, "CHROME", browser))
+        self.pipe = Mock()
+        self.offscreen = stack.enter_context(patch.object(chrome, "offscreen",
+                                                         return_value=contextlib.nullcontext(self.pipe)))
+        self.open_window = stack.enter_context(patch.object(login, "open_login_window"))
+        self.account = {"user_id": "same", "user_level_name": "Moderato"}
+        self.web = {"account": "same", "used_ratio": 0.615, "reset_time": "2027-01-02T00:15:00Z"}
+
+        def respond(method, params, session=None):
+            if method == "Target.createTarget":
+                return {"targetId": "tab"}
+            if method == "Target.attachToTarget":
+                return {"sessionId": "session"}
+            if method == "Page.navigate":
+                self.assertEqual(params["url"], plugin.MEMBERSHIP_URL)
+                return {}
+            self.assertEqual(method, "Runtime.evaluate")
+            self.assertTrue(params["awaitPromise"])
+            return {"result": {"value": {"state": "ready", "nodes": self.web}}}
+
+        self.pipe.call.side_effect = respond
+
+    def test_without_sign_in_only_the_code_api_is_used(self):
+        result = run_main(["--usageboard-param", "API_KEY=fake"], FAKE_USAGE, self.account)
+        self.assertEqual(len(result["items"]), 2)
+        self.offscreen.assert_not_called()
+        self.open_window.assert_not_called()
+        self.assertFalse(self.ready.parent.exists())
+
+    def test_sign_in_verifies_account_and_refreshes_without_a_visible_window(self):
+        with patch.object(sys, "argv", ["kimi-usage-plugin.py", "--sign-in"]), \
+             patch.object(sys, "stdin", StringIO("fake")), \
+             patch.object(plugin, "fetch_profile", return_value=self.account):
+            self.assertEqual(plugin.main(), 0)
+        self.assertTrue(self.ready.is_file())
+        result = run_main(["--usageboard-param", "API_KEY=fake"], FAKE_USAGE, self.account)
+        self.open_window.assert_called_once_with(self.ready.parent / "chrome-data", plugin.MEMBERSHIP_URL)
+        self.assertEqual(len(result["items"]), 3)
+        monthly = result["items"][-1]
+        self.assertEqual(monthly["id"], "kimi-monthly")
+        self.assertEqual(monthly["used"], 61.5)
+        self.assertEqual(monthly["resetAt"], self.web["reset_time"])
+        self.assertNotIn("same", json.dumps(result))
+
+    def test_rejects_another_account_and_preserves_code_windows_on_failure(self):
+        self.web["account"] = "other"
+        self.assertIsNone(plugin.membership_month(self.account, sign_in=True))
+        self.assertFalse(self.ready.exists())
+        self.ready.touch()
+        for failure in (None, TimeoutError(), ValueError()):
+            with self.subTest(failure=failure):
+                self.offscreen.side_effect = failure
+                result = run_main(["--usageboard-param", "API_KEY=fake"], FAKE_USAGE, self.account)
+                self.assertEqual([i["id"] for i in result["items"]], ["kimi-window-300", "kimi-weekly"])
+
+    def test_code_monthly_quota_skips_membership_request(self):
+        data = {**FAKE_USAGE, "usages": {"limit_month_total": {"used_ratio": 0.33}}}
+        with patch.object(plugin, "membership_month", side_effect=AssertionError("unnecessary query")):
+            result = run_main(["--usageboard-param", "API_KEY=fake"], data, self.account)
+        self.assertEqual(result["items"][-1]["used"], 33)
 
 
 if __name__ == "__main__":

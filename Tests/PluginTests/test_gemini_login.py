@@ -158,7 +158,7 @@ class GeminiSessionTests(TestCase):
 
     def test_expired_session_reopens_once_and_verifies_on_close(self):
         self.partial()
-        with patch.object(login,'gemini_gui_owner',return_value=None), patch.object(login,'open_gemini_window') as open_window, patch.object(login,'verify_usage',side_effect=[False,True]) as verify, patch.object(login,'settings',return_value={'ACCOUNT_INDEX':'2'}):
+        with patch.object(login,'gemini_gui_owner',return_value=None), patch.object(login,'open_login_window') as open_window, patch.object(login,'verify_usage',side_effect=[False,True]) as verify, patch.object(login,'settings',return_value={'ACCOUNT_INDEX':'2'}):
             self.assertTrue(login.sign_in('gemini','Gemini'))
         open_window.assert_called_once_with(self.data,'https://gemini.google.com/u/2/usage')
         self.assertEqual(verify.call_count, 2)
@@ -167,7 +167,7 @@ class GeminiSessionTests(TestCase):
     def test_new_window_is_watched_for_close(self):
         self.partial(); proc=Mock(pid=245);proc.poll.return_value=None;proc.wait.return_value=0
         with patch.object(subprocess,'Popen',return_value=proc) as popen, patch.object(login,'gemini_gui_owner',return_value='host-245'), patch.object(login,'finish_gemini_window') as finish:
-            login.open_gemini_window(self.data,'https://gemini.google.com/usage')
+            login.open_login_window(self.data,'https://gemini.google.com/usage')
         self.assertIn('--user-data-dir='+str(self.data),popen.call_args.args[0])
         self.assertIn('--disable-features=MacAppCodeSignClone',popen.call_args.args[0])
         self.assertNotIn('--test-type=browser',popen.call_args.args[0])

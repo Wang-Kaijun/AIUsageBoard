@@ -150,7 +150,11 @@ Command Code 使用 API Key 查询 `/alpha/billing/credits` 的 `windowLimits.fi
 
 `PluginMetadataParser` 读取 UTF-8 文件，仅扫描前 80 行。`UsageBoardPlugin:` 和结束标记 `/UsageBoardPlugin` 及整个 JSON 注释块都必须在此范围内。无效或未闭合的块不产生 metadata。
 
-Kimi 提供 PLAN choice：Go / Plus / Pro / Max，设置默认 Go，徽标依次使用 gray / indigo / blue / orange；套餐仅来自手动配置，未配置或值无效时省略徽标，不解析用量响应中的 `user.membership.level`，不根据额度或钱包 subscriptionId 猜测等级。Kimi 对无法确认时区的可选重置时间返回 null，不猜测 UTC；MiniMax 保持缺失 base_resp 的既有兼容行为，但显式 null 或其他非对象值返回解析失败；Claude 的空套餐字段回退配置值，再回退 pro。
+Kimi 从 `/coding/v1/usages` 的 `usages` 读取 `limit_5h`、`limit_7d` 和 `limit_month_total`。前两项兼容旧版 `limits` 和 `usage`。共享月用量已包含 `limit_month_code`，只展示一次。未知时区的重置时间返回 null。套餐徽标来自同一 Key 的 `/coding/v1/me`。
+
+当 Code 接口缺少共享月额度时，已在插件设置中登录的用户可通过专用 Chrome 资料 `quota-profiles/kimi/` 查询会员页的 `GetSubscriptionStats`。请求在 Kimi 页面内完成，插件只接收账号标识、已用比例和重置时间。账号标识与 `/me` 匹配后才显示共享月用量。登录过期或会员查询失败时，卡片仍显示 Code 接口返回的用量。
+
+MiniMax 保持缺失 base_resp 的既有兼容行为，但显式 null 或其他非对象值返回解析失败；Claude 的空套餐字段回退配置值，再回退 pro。
 
 元数据参数支持 string、secret、integer、boolean、choice、directory、file。展示字段通过 `field@zh-Hans` / `field@en` 提供翻译，缺失或为空时回退基础字段。用量项目名称和错误文本由插件按语言参数直接返回，不从 metadata 翻译。
 
@@ -219,7 +223,7 @@ BrandTile 接受 HTTP(S)、绝对文件路径、file URL 和资源相对路径�
 
 检查和下载要求 HTTPS、无 URL 用户凭据以及成功 HTTP 状态，重定向最终 URL 也校验。Store 分别维护检查/安装忙碌状态。回滚判断基于脚本命令退出状态，不等于新 app 启动后的健康检查。当前下载限制不构成解压配额；仍未实施解压过程体积上限或独立发布者认证，发布及替换继续使用 ad-hoc 签名。
 
-`scripts/build-local.sh`、`scripts/build.sh` 和 `scripts/release.sh` 共用 `scripts/_package_common.sh`，默认将应用打包为 `AIUsageBoard.app`，版本为 `2.0.4`。构建成功后写入版本和 build 号，再复制资源、签名并校验。build 号按 UTC 分钟生成，可用 `APP_BUILD` 覆盖。发行脚本默认将更新源设为 GitHub 最新发行版的清单，本地构建的更新源默认为空。可通过 `UB_UPDATE_CHECK_URL` 覆盖更新源。`build.sh` 先等待正在运行的应用退出，完成后启动新应用。
+`scripts/build-local.sh`、`scripts/build.sh` 和 `scripts/release.sh` 共用 `scripts/_package_common.sh`，默认将应用打包为 `AIUsageBoard.app`，版本为 `2.0.5`。构建成功后写入版本和 build 号，再复制资源、签名并校验。build 号按 UTC 分钟生成，可用 `APP_BUILD` 覆盖。发行脚本默认将更新源设为 GitHub 最新发行版的清单，本地构建的更新源默认为空。可通过 `UB_UPDATE_CHECK_URL` 覆盖更新源。`build.sh` 先等待正在运行的应用退出，完成后启动新应用。
 
 `scripts/release.sh` 在本地生成 `AIUsageBoard-<version>.zip` 和 `version.json`。更新清单的下载地址指向 `Wang-Kaijun/AIUsageBoard` 的 GitHub Release。说明来自第二个参数或最近标签后的提交记录。
 

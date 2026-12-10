@@ -73,7 +73,7 @@ def finish_gemini_window(data, owner, mode):
     result = subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", str(script), str(data), owner, mode],
                             stdin=subprocess.DEVNULL, capture_output=True, text=True)
     if result.returncode != 0:
-        raise RuntimeError("无法确认专用窗口已关闭。请在 Gemini 专用窗口按 ⌘Q，再双击登录工具。")
+        raise RuntimeError("无法确认专用窗口已关闭。请在专用窗口按 ⌘Q 后重试。")
     deadline = monotonic() + 12
     while gemini_gui_owner(data) == owner:
         if monotonic() >= deadline:
@@ -81,7 +81,7 @@ def finish_gemini_window(data, owner, mode):
         sleep(0.2)
 
 
-def open_gemini_window(data, url):
+def open_login_window(data, url):
     process = subprocess.Popen([*chrome_args(data), "--new-window", url], stdin=subprocess.DEVNULL,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     deadline = monotonic() + 10
@@ -123,7 +123,7 @@ def sign_in(name, title):
     with locked_profile(site, setup=True) as (data, ready):
         if site == "gemini":
             print("即将打开 Gemini 专用窗口。看到官网用量后直接关掉这个窗口，工具会自动验证。", flush=True)
-            open_gemini_window(data, url)
+            open_login_window(data, url)
         else:
             print(f"即将打开 {title} 的专用登录窗口。看到官网用量数字后，在这个窗口按 ⌘Q 正常退出。"
                   "工具会自动验证后台读取。", flush=True)

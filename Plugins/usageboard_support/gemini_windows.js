@@ -21,7 +21,7 @@ function documentWindows(pid) {
 
 function run(argv) {
     const [profile, owner, mode] = argv;
-    if (!profile.endsWith('/gemini/chrome-data') || !['new', 'resume', 'state'].includes(mode)) throw Error('Wrong profile or mode');
+    if (!/\/(?:gemini|kimi)\/chrome-data$/.test(profile) || !['new', 'resume', 'state'].includes(mode)) throw Error('Wrong profile or mode');
     const pid = Number(owner.slice(owner.lastIndexOf('-') + 1));
     if (!Number.isInteger(pid) || pid <= 1) throw Error('Invalid owner');
     const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);

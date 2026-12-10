@@ -8,6 +8,7 @@ struct PluginSettingsCard: View {
     var pluginsDirectoryURL: URL
     var language: AppLanguage
     var displayName: String
+    var onMembershipSignIn: () -> Void
     var onReloadMetadata: () -> Void
 
     private var strings: AppLocalization {
@@ -94,6 +95,11 @@ struct PluginSettingsCard: View {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(metadata.parameters) { parameter in
                             PluginParameterField(plugin: $plugin, parameter: parameter, language: language)
+                        }
+                        if let script = KimiMembershipSignIn.bundledScript(for: plugin.executablePath) {
+                            KimiMembershipSignIn(script: script, apiKey: plugin.parameterValues["API_KEY"] ?? "",
+                                                 language: language, onSuccess: onMembershipSignIn)
+                                .id(plugin.id)
                         }
                     }
                     .background(Color(nsColor: .controlBackgroundColor))

@@ -6,9 +6,10 @@
 #   "name@zh-Hans": "Kimi",
 #   "name@en": "Kimi",
 #   "icon": "icons/light/kimi.png",
-#   "description": "查询 Kimi Code 用量",
-#   "description@zh-Hans": "查询 Kimi Code 用量",
-#   "description@en": "Query Kimi Code usage",
+#   "executionTimeoutSeconds": 28,
+#   "description": "查询 Kimi Code 用量和会员共享月额度",
+#   "description@zh-Hans": "查询 Kimi Code 用量和会员共享月额度",
+#   "description@en": "Check Kimi Code usage and shared monthly membership usage",
 #   "parameters": [
 #     {
 #       "name": "API_KEY",
@@ -22,17 +23,24 @@
 #   ]
 # }
 # /UsageBoardPlugin
-"""AIUsageBoard plugin for Kimi Code quota usage."""
+"""Kimi Code rate limits and shared monthly membership usage."""
 
 from __future__ import annotations
 
-import os
+import math
+import re
+import subprocess
 import sys
 from datetime import datetime
 from http.client import HTTPException
+from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+PLUGIN_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(PLUGIN_DIR))
+if PLUGIN_DIR.name == "BundledPlugins":
+    # In a source checkout the browser helpers live under Plugins/.
+    sys.path.insert(1, str(PLUGIN_DIR.parents[1] / "Plugins"))
 from _common import (  # noqa: E402
     app_language,
     color_for,
@@ -49,6 +57,7 @@ from _common import (  # noqa: E402
 
 
 ENDPOINT = "https://api.kimi.com/coding/v1/usages"
+MEMBERSHIP_URL = "https://www.kimi.com/membership/subscription?tab=quota"
 # Kimi Code 用量端点面向其 CLI 客户端，保留与 @moonshot-ai/kimi-code 一致的 UA 以兼容服务端校验。
 USER_AGENT = "kimi-code/0.27.0"
 
@@ -66,6 +75,7 @@ PLAN_BADGE_COLOR = {
 TRANSLATIONS = {
     "window_quota":  {"zh-Hans": "{period}用量", "en": "{period} usage"},
     "weekly_quota":  {"zh-Hans": "周用量",       "en": "Weekly usage"},
+    "monthly_quota": {"zh-Hans": "共享月用量",   "en": "Shared monthly usage"},
     "no_quota_items": {"zh-Hans": "未获取到配额数据", "en": "No quota data found."},
 }
 
@@ -99,9 +109,34 @@ def used_total(detail: dict[str, Any]) -> tuple[float, float]:
     return max(total - numeric(detail.get("remaining")), 0), total
 
 
+def ratio_detail(entry: Any, fallback: Any = None) -> dict[str, Any] | None:
+    """Convert a Kimi usage ratio to the same scale as the counted windows."""
+    if not isinstance(entry, dict):
+        return None
+    value = entry.get("used_ratio", entry.get("usedRatio"))
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        ratio = float(value)
+    except (ValueError, OverflowError):
+        return None
+    if not math.isfinite(ratio) or ratio < 0:
+        return None
+    reset = entry.get("reset_time", entry.get("resetTime"))
+    if not reset and isinstance(fallback, dict):
+        reset = fallback.get("resetTime")
+    return {
+        "used": round(min(ratio, 1) * 100, 10),
+        "limit": 100,
+        "resetTime": reset,
+    }
+
+
 def parse_reset_time(value: Any) -> str | None:
     if not isinstance(value, str) or not value:
         return None
+    # Python 3.9 does not accept the nanosecond precision of some RPC timestamps.
+    value = re.sub(r"(\.\d{6})\d{1,3}(?=Z|[+-])", r"\1", value)
     try:
         dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
@@ -121,67 +156,116 @@ def fetch_usage(api_key: str) -> dict[str, Any]:
     }, timeout=10)
 
 
-def membership_name(api_key: str) -> str | None:
+def fetch_profile(api_key: str) -> dict[str, Any]:
     try:
         profile = fetch_json("https://api.kimi.com/coding/v1/me", headers={
             "Accept": "application/json", "Authorization": f"Bearer {api_key}", "User-Agent": USER_AGENT,
         }, timeout=2)
     except (OSError, ValueError, HTTPException):
-        return None
-    value = profile.get("user_level_name") if isinstance(profile, dict) else None
+        return {}
+    return profile if isinstance(profile, dict) else {}
+
+
+def membership_name(profile: dict[str, Any]) -> str | None:
+    value = profile.get("user_level_name")
     return value.strip() if isinstance(value, str) and value.isprintable() and 0 < len(value.strip()) <= 48 else None
 
 
-def build_items(payload: dict[str, Any], language: str, translate: Any) -> list[dict[str, Any]]:
+def membership_month(profile: dict[str, Any], *, sign_in: bool = False) -> dict[str, Any] | None:
+    """Use only the dedicated profile created by an explicit sign-in in Settings."""
+    accounts = {v for v in (profile.get("user_id"), profile.get("global_id")) if isinstance(v, str) and v}
+    if not accounts:
+        return None
+
+    try:
+        from usageboard_support import QuotaError
+        from usageboard_support.chrome import dashboard
+        from usageboard_support.login import open_login_window
+        from usageboard_support.profile import locked_profile
+    except ImportError:
+        return None
+
+    def matching_month(data: Any) -> dict[str, Any] | None:
+        if not isinstance(data, dict) or not isinstance(data.get("account"), str) or data["account"] not in accounts:
+            return None
+        return ratio_detail(data)
+
+    try:
+        if sign_in:
+            with locked_profile("kimi", setup=True) as (data, _):
+                open_login_window(data, MEMBERSHIP_URL)
+        return dashboard("kimi", MEMBERSHIP_URL, matching_month, setup=sign_in)
+    except (QuotaError, OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        return None
+
+
+def build_items(payload: dict[str, Any], language: str, translate: Any,
+                profile: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
 
-    # 5-hour rolling windows (shown first)
+    def add_item(identifier: str, name: str, detail: Any) -> None:
+        if not isinstance(detail, dict):
+            return
+        used, total = used_total(detail)
+        if total <= 0:
+            return
+        items.append({
+            "id": identifier,
+            "name": name,
+            "used": used,
+            "limit": total,
+            "displayStyle": "percent",
+            "resetAt": parse_reset_time(detail.get("resetTime")),
+            "status": status_for(used, total),
+            "color": color_for(used, total),
+        })
+
+    # Some plans send only ratios, others include counted windows as well.
+    usages = payload.get("usages")
+    if not isinstance(usages, dict):
+        usages = {}
+    windows: dict[int, dict[str, Any]] = {}
     limits = payload.get("limits")
     if isinstance(limits, list):
         for entry in limits:
             if not isinstance(entry, dict):
                 continue
             window = entry.get("window")
-            minutes = 0.0
-            if isinstance(window, dict):
-                minutes = window_minutes(numeric(window.get("duration")), window.get("timeUnit"))
             detail = entry.get("detail")
-            if not isinstance(detail, dict):
+            if not isinstance(window, dict) or not isinstance(detail, dict):
                 continue
-            used, total = used_total(detail)
-            if total <= 0:
-                continue
-            items.append({
-                "id": f"kimi-window-{int(minutes)}",
-                "name": translate(language, "window_quota", period=window_period(minutes, language)),
-                "used": used,
-                "limit": total,
-                "displayStyle": "percent",
-                "resetAt": parse_reset_time(detail.get("resetTime")),
-                "status": status_for(used, total),
-                "color": color_for(used, total),
-            })
+            minutes = window_minutes(numeric(window.get("duration")), window.get("timeUnit"))
+            if minutes > 0:
+                windows[int(minutes)] = detail
 
-    # Weekly / period quota
-    usage = payload.get("usage")
-    if isinstance(usage, dict):
-        used, total = used_total(usage)
-        if total > 0:
-            items.append({
-                "id": "kimi-weekly",
-                "name": translate(language, "weekly_quota"),
-                "used": used,
-                "limit": total,
-                "displayStyle": "percent",
-                "resetAt": parse_reset_time(usage.get("resetTime")),
-                "status": status_for(used, total),
-                "color": color_for(used, total),
-            })
+    five_hour = ratio_detail(usages.get("limit_5h"), windows.get(300))
+    if five_hour is not None:
+        windows[300] = five_hour
+    weekly_window = windows.pop(10080, None)
+    for minutes, detail in windows.items():
+        name = translate(language, "window_quota", period=window_period(minutes, language))
+        add_item(f"kimi-window-{minutes}", name, detail)
+
+    weekly = payload.get("usage") or weekly_window
+    weekly = ratio_detail(usages.get("limit_7d"), weekly) or weekly
+    add_item("kimi-weekly", translate(language, "weekly_quota"), weekly)
+
+    # limit_month_code is already included in the shared pool.
+    monthly = ratio_detail(usages.get("limit_month_total"))
+    if monthly is None and profile:
+        monthly = membership_month(profile)
+    add_item("kimi-monthly", translate(language, "monthly_quota"), monthly)
 
     return items
 
 
 def main() -> int:
+    if sys.argv[1:] == ["--sign-in"]:
+        api_key = sys.stdin.readline().strip()
+        if not api_key or not membership_month(fetch_profile(api_key), sign_in=True):
+            return 1
+        return 0
+
     params = parse_usageboard_params(sys.argv[1:])
     language = app_language(params)
     translate = make_translator(TRANSLATIONS)
@@ -194,15 +278,16 @@ def main() -> int:
     if payload is None:
         return 0
 
+    profile = fetch_profile(api_key)
     try:
-        items = build_items(payload, language, translate)
+        items = build_items(payload, language, translate, profile)
     except Exception:
         return failure(translate(language, "usage_parse_failed"))
 
     if not items:
         return failure(translate(language, "no_quota_items"))
 
-    badge = membership_name(api_key)
+    badge = membership_name(profile)
     return success(items, badge=badge, badgeColor=PLAN_BADGE_COLOR.get(badge))
 
 

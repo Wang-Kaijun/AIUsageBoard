@@ -1,6 +1,7 @@
 """Read official quota pages in a private, offscreen Chrome process."""
 
 from contextlib import contextmanager
+from pathlib import Path
 from time import monotonic, sleep
 from urllib.parse import urlsplit
 import json
@@ -16,6 +17,7 @@ from .profile import chrome_args, locked_profile, login_needed
 
 SITES = {
     "gemini": ("https://gemini.google.com", r"/(?:u/\d+/)?usage/?"),
+    "kimi": ("https://www.kimi.com", r"/membership/subscription/?"),
     "legacy": ("https://cursor.com", r"/api/usage-summary/?"),
     "weekly": ("https://grok.com", r"/dashboard(?:/usage)?/?"),
     "grok-bot": ("https://cursor.com", r"/api/auth/me/?"),
@@ -173,6 +175,8 @@ def offscreen(data, deadline):
 
 def probe_expression(site, url, headings):
     origin, path = SITES[site]
+    if site == "kimi":
+        return Path(__file__).with_name("kimi_membership.js").read_text(encoding="utf-8")
     if site == "grok-bot":
         return r"""(async () => {
           if (location.href === 'about:blank') return {state:'loading'};
@@ -307,7 +311,7 @@ def google_one_plan(pipe, session, deadline, value):
     return None, None
 
 
-def dashboard(site, url, parse, headings=()):
+def dashboard(site, url, parse, headings=(), *, setup=False):
     if not allowed_url(site, url):
         raise ValueError("Unexpected quota URL")
     start = monotonic()
@@ -319,7 +323,7 @@ def dashboard(site, url, parse, headings=()):
     plan_deadline = max(deadline, min(start + host_timeout - 3, start + 18.0))
     expression = probe_expression(site, url, headings)
     try:
-        with locked_profile(site) as (data, ready), offscreen(data, deadline) as pipe:
+        with locked_profile(site, setup=setup) as (data, ready), offscreen(data, deadline) as pipe:
             target = pipe.call("Target.createTarget", {"url": "about:blank"})["targetId"]
             session = pipe.call("Target.attachToTarget", {"targetId": target, "flatten": True})["sessionId"]
             nav = pipe.call("Page.navigate", {"url": url}, session)
@@ -327,7 +331,7 @@ def dashboard(site, url, parse, headings=()):
                 raise OSError("Quota page did not load")
             while monotonic() < deadline:
                 result = pipe.call("Runtime.evaluate", {"expression": expression, "returnByValue": True,
-                                                        "awaitPromise": site == "grok-bot"}, session)
+                                                        "awaitPromise": site in ("grok-bot", "kimi")}, session)
                 value = result.get("result", {}).get("value") or {}
                 if value.get("state") == "login":
                     raise login_needed(site)
@@ -335,8 +339,10 @@ def dashboard(site, url, parse, headings=()):
                     break
                 if value.get("state") == "ready":
                     items = parse(value["nodes"])
-                    if site == "grok-bot":
+                    if site in ("grok-bot", "kimi"):
                         if items:
+                            if setup:
+                                ready.touch(mode=0o600)
                             return items
                         break
                     if items:

@@ -2,7 +2,7 @@
 
 [中文](README.md) · [Upstream UsageBoard v1.0.13](https://github.com/marsmay/UsageBoard/tree/v1.0.13) · [Project repository](https://github.com/Wang-Kaijun/AIUsageBoard)
 
-AIUsageBoard 2.0.4 builds on UsageBoard to show AI subscription quotas, balances, and reset times in the macOS menu bar.
+AIUsageBoard 2.0.5 builds on UsageBoard to show AI subscription quotas, balances, and reset times in the macOS menu bar.
 
 ## Interface
 
@@ -79,7 +79,7 @@ Add and enable the plugins you need in **Settings → Plugins**.
 | Codex | `codex-usage-plugin.py` | Query OpenAI Codex CLI usage and stats |
 | MiniMax | `minimax-usage-plugin.py` | Query MiniMax Coding Plan usage |
 | DeepSeek | `deepseek-usage-plugin.py` | Query DeepSeek account balance |
-| Kimi | `kimi-usage-plugin.py` | Query Kimi Code usage |
+| Kimi | `kimi-usage-plugin.py` | Check Kimi Code usage and shared monthly membership usage |
 | Tavily | `tavily-usage-plugin.py` | Query Tavily Search monthly usage |
 | Command Code | `commandcode-usage-plugin.py` | Query subscription 5-hour, weekly, and monthly usage |
 
@@ -92,7 +92,7 @@ Per-plugin notes:
 - **Codex**: `AUTH_FILE` (default `~/.codex/auth.json`) and `DATA_DIR` (default `~/.codex`) are independent — changing the stats directory does not change the authentication path. Lists the account's currently usable rate-limit reset cards, fetched alongside usage to reduce missing cards caused by network latency; query failures never affect quota display. `STAT_PERIOD` as above.
 - **DeepSeek**: `LIMIT` sets the displayed balance cap; the progress bar is colored by the balance-to-limit ratio.
 - **Command Code**: 5-hour and weekly usage come from subscription windows. The monthly cap is estimated as twice the weekly cap; monthly usage is that cap minus the subscription balance, excluding top-ups. The monthly item is omitted without a valid weekly cap.
-- **Kimi**: queries the 5-hour rolling window and weekly usage. Select the subscription plan manually — Go / Plus / Pro / Max (gray / indigo / blue / orange badges; defaults to Go). The plugin does not infer membership level from usage responses; the badge is omitted when the plan is unset or invalid.
+- **Kimi** shows 5-hour, weekly and shared monthly usage when available. Monthly usage includes Kimi Code and other membership features and resets with the subscription cycle. If the Code key only reports shorter windows, choose **Settings → Plugins → Kimi → Sign in to Kimi**. Sign in with the account for that key in the dedicated Chrome window, then close it when you see your usage. Once verified, the plugin checks the shared monthly usage in the background.
 
 ### Local Statistics and Claude Classifiers
 
@@ -312,17 +312,17 @@ swift build -c release                      # Release build
 bash scripts/build.sh                       # Build, sign, and launch dist/AIUsageBoard.app locally
 ```
 
-`scripts/build-local.sh` builds and signs `dist/AIUsageBoard.app`. `scripts/build.sh` waits for the running app to exit, then builds and launches the new bundle. Both scripts default to `2.0.4` and accept a version as the first argument. Set `UB_UPDATE_CHECK_URL` to configure an update feed.
+`scripts/build-local.sh` builds and signs `dist/AIUsageBoard.app`. `scripts/build.sh` waits for the running app to exit, then builds and launches the new bundle. Both scripts default to `2.0.5` and accept a version as the first argument. Set `UB_UPDATE_CHECK_URL` to configure an update feed.
 
 ## Release
 
 Build the application, release archive, and update manifest locally.
 
 ```sh
-bash scripts/release.sh 2.0.4 "<release notes>"
+bash scripts/release.sh 2.0.5 "<release notes>"
 ```
 
-The default version is `2.0.4`. The script creates `dist/AIUsageBoard-2.0.4.zip` and `dist/version.json`. The download link targets [AIUsageBoard on GitHub Releases](https://github.com/Wang-Kaijun/AIUsageBoard/releases). Pass release notes as the second argument or use the commits since the nearest Git tag.
+The default version is `2.0.5`. The script creates `dist/AIUsageBoard-2.0.5.zip` and `dist/version.json`. The download link targets [AIUsageBoard on GitHub Releases](https://github.com/Wang-Kaijun/AIUsageBoard/releases). Pass release notes as the second argument or use the commits since the nearest Git tag.
 
 ## Project Structure
 
