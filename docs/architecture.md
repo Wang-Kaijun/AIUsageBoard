@@ -152,7 +152,9 @@ Command Code 使用 API Key 查询 `/alpha/billing/credits` 的 `windowLimits.fi
 
 Kimi 从 `/coding/v1/usages` 的 `usages` 读取 `limit_5h`、`limit_7d` 和 `limit_month_total`。前两项兼容旧版 `limits` 和 `usage`。共享月用量已包含 `limit_month_code`，只展示一次。未知时区的重置时间返回 null。套餐徽标来自同一 Key 的 `/coding/v1/me`。
 
-当 Code 接口缺少共享月额度时，已在插件设置中登录的用户可通过专用 Chrome 资料 `quota-profiles/kimi/` 查询会员页的 `GetSubscriptionStats`。请求在 Kimi 页面内完成，插件只接收账号标识、已用比例和重置时间。账号标识与 `/me` 匹配后才显示共享月用量。登录过期或会员查询失败时，卡片仍显示 Code 接口返回的用量。
+当 Code 接口缺少共享月额度时，已在插件设置中登录的用户可通过专用 Chrome 资料 `quota-profiles/kimi/` 查询会员页的 `GetSubscriptionStats`。请求在 Kimi 页面内完成，插件只接收账号标识、已用比例和重置时间。账号标识与 `/me` 匹配后才显示共享月用量。
+
+短期访问凭证过期时，插件等待 Kimi 网页自行续期。如果网页在续期时跳转，凭证更新后最多重新打开一次原会员页。凭证始终留在专用浏览器中。只有已验证过的专用资料持续显示登录界面，卡片才提示重新登录。会员查询暂时失败时，插件按脚本路径和同一 Code Key 查找已有快照，仅复用尚未到重置时间的月用量并标注缓存。账号不匹配或需要重新登录时不沿用缓存。5 小时和周用量继续使用 Code 接口的实时结果。
 
 MiniMax 保持缺失 base_resp 的既有兼容行为，但显式 null 或其他非对象值返回解析失败；Claude 的空套餐字段回退配置值，再回退 pro。
 
@@ -223,7 +225,7 @@ BrandTile 接受 HTTP(S)、绝对文件路径、file URL 和资源相对路径�
 
 检查和下载要求 HTTPS、无 URL 用户凭据以及成功 HTTP 状态，重定向最终 URL 也校验。Store 分别维护检查/安装忙碌状态。回滚判断基于脚本命令退出状态，不等于新 app 启动后的健康检查。当前下载限制不构成解压配额；仍未实施解压过程体积上限或独立发布者认证，发布及替换继续使用 ad-hoc 签名。
 
-`scripts/build-local.sh`、`scripts/build.sh` 和 `scripts/release.sh` 共用 `scripts/_package_common.sh`，默认将应用打包为 `AIUsageBoard.app`，版本为 `2.0.5`。构建成功后写入版本和 build 号，再复制资源、签名并校验。build 号按 UTC 分钟生成，可用 `APP_BUILD` 覆盖。发行脚本默认将更新源设为 GitHub 最新发行版的清单，本地构建的更新源默认为空。可通过 `UB_UPDATE_CHECK_URL` 覆盖更新源。`build.sh` 先等待正在运行的应用退出，完成后启动新应用。
+`scripts/build-local.sh`、`scripts/build.sh` 和 `scripts/release.sh` 共用 `scripts/_package_common.sh`，默认将应用打包为 `AIUsageBoard.app`，版本为 `2.0.6`。构建成功后写入版本和 build 号，再复制资源、签名并校验。build 号按 UTC 分钟生成，可用 `APP_BUILD` 覆盖。发行脚本默认将更新源设为 GitHub 最新发行版的清单，本地构建的更新源默认为空。可通过 `UB_UPDATE_CHECK_URL` 覆盖更新源。`build.sh` 先等待正在运行的应用退出，完成后启动新应用。
 
 `scripts/release.sh` 在本地生成 `AIUsageBoard-<version>.zip` 和 `version.json`。更新清单的下载地址指向 `Wang-Kaijun/AIUsageBoard` 的 GitHub Release。说明来自第二个参数或最近标签后的提交记录。
 

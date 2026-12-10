@@ -2,7 +2,7 @@
 
 [中文](README.md) · [Upstream UsageBoard v1.0.13](https://github.com/marsmay/UsageBoard/tree/v1.0.13) · [Project repository](https://github.com/Wang-Kaijun/AIUsageBoard)
 
-AIUsageBoard 2.0.5 builds on UsageBoard to show AI subscription quotas, balances, and reset times in the macOS menu bar.
+AIUsageBoard 2.0.6 builds on UsageBoard to show AI subscription quotas, balances, and reset times in the macOS menu bar.
 
 ## Interface
 
@@ -92,7 +92,7 @@ Per-plugin notes:
 - **Codex**: `AUTH_FILE` (default `~/.codex/auth.json`) and `DATA_DIR` (default `~/.codex`) are independent — changing the stats directory does not change the authentication path. Lists the account's currently usable rate-limit reset cards, fetched alongside usage to reduce missing cards caused by network latency; query failures never affect quota display. `STAT_PERIOD` as above.
 - **DeepSeek**: `LIMIT` sets the displayed balance cap; the progress bar is colored by the balance-to-limit ratio.
 - **Command Code**: 5-hour and weekly usage come from subscription windows. The monthly cap is estimated as twice the weekly cap; monthly usage is that cap minus the subscription balance, excluding top-ups. The monthly item is omitted without a valid weekly cap.
-- **Kimi** shows 5-hour, weekly and shared monthly usage when available. Monthly usage includes Kimi Code and other membership features and resets with the subscription cycle. If the Code key only reports shorter windows, choose **Settings → Plugins → Kimi → Sign in to Kimi**. Sign in with the account for that key in the dedicated Chrome window, then close it when you see your usage. Once verified, the plugin checks the shared monthly usage in the background.
+- **Kimi** shows 5-hour, weekly and shared monthly usage when available. Monthly usage includes Kimi Code and other membership features and resets with the subscription cycle. If the Code key only reports shorter windows, choose **Settings → Plugins → Kimi → Sign in to Kimi**. Sign in with the account for that key in the dedicated Chrome window, then close it when you see your usage. The plugin waits for Kimi to renew the session in the background. If the membership check temporarily fails, the plugin labels the last monthly reading for the same key and billing cycle as cached. Sign in again if the card says “Sign in for monthly usage”.
 
 ### Local Statistics and Claude Classifiers
 
@@ -312,17 +312,17 @@ swift build -c release                      # Release build
 bash scripts/build.sh                       # Build, sign, and launch dist/AIUsageBoard.app locally
 ```
 
-`scripts/build-local.sh` builds and signs `dist/AIUsageBoard.app`. `scripts/build.sh` waits for the running app to exit, then builds and launches the new bundle. Both scripts default to `2.0.5` and accept a version as the first argument. Set `UB_UPDATE_CHECK_URL` to configure an update feed.
+`scripts/build-local.sh` builds and signs `dist/AIUsageBoard.app`. `scripts/build.sh` waits for the running app to exit, then builds and launches the new bundle. Both scripts default to `2.0.6` and accept a version as the first argument. Set `UB_UPDATE_CHECK_URL` to configure an update feed.
 
 ## Release
 
 Build the application, release archive, and update manifest locally.
 
 ```sh
-bash scripts/release.sh 2.0.5 "<release notes>"
+bash scripts/release.sh 2.0.6 "<release notes>"
 ```
 
-The default version is `2.0.5`. The script creates `dist/AIUsageBoard-2.0.5.zip` and `dist/version.json`. The download link targets [AIUsageBoard on GitHub Releases](https://github.com/Wang-Kaijun/AIUsageBoard/releases). Pass release notes as the second argument or use the commits since the nearest Git tag.
+The default version is `2.0.6`. The script creates `dist/AIUsageBoard-2.0.6.zip` and `dist/version.json`. The download link targets [AIUsageBoard on GitHub Releases](https://github.com/Wang-Kaijun/AIUsageBoard/releases). Pass release notes as the second argument or use the commits since the nearest Git tag.
 
 ## Project Structure
 

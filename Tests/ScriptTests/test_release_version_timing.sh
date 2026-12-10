@@ -106,11 +106,11 @@ rm -rf "$ROOT"
 ROOT="$(make_project ok)"
 PLIST="$ROOT/dist/AIUsageBoard.app/Contents/Info.plist"
 (cd "$ROOT" && unset UB_UPDATE_CHECK_URL && PATH="$ROOT/bin:$PATH" bash scripts/release.sh >/dev/null 2>&1)
-assert_eq "project version by default" "2.0.5" "$(plist_get CFBundleShortVersionString "$PLIST")"
+assert_eq "project version by default" "2.0.6" "$(plist_get CFBundleShortVersionString "$PLIST")"
 assert_eq "default GitHub update feed" "https://github.com/Wang-Kaijun/AIUsageBoard/releases/latest/download/version.json" \
     "$(plist_get UBUpdateCheckURL "$PLIST")"
-assert_eq "release archive name" "AIUsageBoard-2.0.5.zip" "$(basename "$ROOT"/dist/AIUsageBoard-*.zip)"
-assert_eq "new release download URL" "https://github.com/Wang-Kaijun/AIUsageBoard/releases/download/v2.0.5/AIUsageBoard-2.0.5.zip" \
+assert_eq "release archive name" "AIUsageBoard-2.0.6.zip" "$(basename "$ROOT"/dist/AIUsageBoard-*.zip)"
+assert_eq "new release download URL" "https://github.com/Wang-Kaijun/AIUsageBoard/releases/download/v2.0.6/AIUsageBoard-2.0.6.zip" \
     "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["downloadURL"])' "$ROOT/dist/version.json")"
 rm -rf "$ROOT"
 

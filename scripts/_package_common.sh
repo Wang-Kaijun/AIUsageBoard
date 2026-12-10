@@ -4,7 +4,7 @@
 APP_NAME="AIUsageBoard"
 APP_ID="io.github.wang-kaijun.aiusageboard"
 APP_REPOSITORY="Wang-Kaijun/AIUsageBoard"
-DEFAULT_VERSION="2.0.5"
+DEFAULT_VERSION="2.0.6"
 DEFAULT_UPDATE_CHECK_URL="https://github.com/$APP_REPOSITORY/releases/latest/download/version.json"
 
 # 版本号必须是点分整数（2-3 段），否则在线更新的点分整数比较会失效。

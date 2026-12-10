@@ -3,6 +3,8 @@
 import contextlib
 import importlib.util
 import json
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -300,6 +302,8 @@ class TestMembershipLogin(unittest.TestCase):
         stack = contextlib.ExitStack()
         self.addCleanup(stack.close)
         root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        stack.enter_context(patch.object(Path, "home", return_value=root))
+        self.base = root / "Library/Application Support/UsageBoard"
         self.ready = root / "kimi" / "initialized"
         browser = root / "Chrome"
         browser.touch()
@@ -311,6 +315,7 @@ class TestMembershipLogin(unittest.TestCase):
         self.open_window = stack.enter_context(patch.object(login, "open_login_window"))
         self.account = {"user_id": "same", "user_level_name": "Moderato"}
         self.web = {"account": "same", "used_ratio": 0.615, "reset_time": "2027-01-02T00:15:00Z"}
+        self.probes = []
 
         def respond(method, params, session=None):
             if method == "Target.createTarget":
@@ -322,9 +327,99 @@ class TestMembershipLogin(unittest.TestCase):
                 return {}
             self.assertEqual(method, "Runtime.evaluate")
             self.assertTrue(params["awaitPromise"])
+            if self.probes:
+                return {"result": {"value": {"state": self.probes.pop(0)}}}
             return {"result": {"value": {"state": "ready", "nodes": self.web}}}
 
         self.pipe.call.side_effect = respond
+
+    def prepare_profile(self):
+        (self.ready.parent / "chrome-data").mkdir(parents=True)
+        self.ready.touch()
+
+    def save_snapshot(self, *, key="fake", reset="2099-06-01T00:00:00Z", used=43.5):
+        state_id = "FB9A89F1-C2C4-4215-A378-AD53727D614B"
+        (self.base / "states").mkdir(parents=True, exist_ok=True)
+        (self.base / "config.json").write_text(json.dumps({"plugins": [{
+            "executablePath": str(PLUGIN_PATH), "stateID": state_id, "parameterValues": {"API_KEY": key}
+        }]}))
+        (self.base / "states" / (state_id + ".json")).write_text(json.dumps({
+            "updatedAt": "2026-09-01T00:00:00Z",
+            "items": [{"id": "kimi-monthly", "limit": 100, "used": used, "resetAt": reset}],
+        }))
+
+    def test_automatic_renewal_returns_to_subscription_page_once(self):
+        self.prepare_profile()
+        self.probes = ["loading", "login", "loading", "revisit", "revisit"]
+        with patch.object(chrome, "sleep"):
+            result = run_main(["--usageboard-param", "API_KEY=fake"], FAKE_USAGE, self.account)
+        navigations = [c for c in self.pipe.call.call_args_list if c.args[0] == "Page.navigate"]
+        self.assertEqual(len(navigations), 2)
+        self.assertEqual(result["items"][-1]["used"], 61.5)
+        self.assertEqual(result["badge"], "Moderato")
+        self.open_window.assert_not_called()
+        self.offscreen.assert_called_once()
+
+    def test_confirmed_sign_out_prompts_only_after_grace_period(self):
+        self.prepare_profile()
+        self.save_snapshot()
+        self.probes = ["login"] * 10
+        clock = [0.0]
+        with patch.object(chrome, "monotonic", side_effect=lambda: clock[0]), \
+             patch.object(chrome, "sleep", side_effect=lambda _: clock.__setitem__(0, clock[0]+1)):
+            result = run_main(["--usageboard-param", "API_KEY=fake"], FAKE_USAGE, self.account)
+        self.assertEqual(clock[0], 3)
+        self.assertEqual(result["badge"], "月额度需登录")
+        self.assertEqual([i["id"] for i in result["items"]], ["kimi-window-300", "kimi-weekly"])
+        self.open_window.assert_not_called()
+
+    def test_transient_failure_uses_same_key_month_until_reset_only(self):
+        self.prepare_profile()
+        self.save_snapshot()
+        self.probes = ["unavailable"]
+        result = run_main(["--usageboard-param", "API_KEY=fake"], FAKE_USAGE, self.account)
+        self.assertEqual([i["used"] for i in result["items"]], [1, 60, 43.5])
+        self.assertEqual(result["items"][-1]["name"], "共享月用量（缓存）")
+        self.assertEqual(result["badge"], "Moderato")
+        self.assertNotIn("fake", json.dumps(result))
+        # A successful refresh immediately replaces the cached value and label.
+        result = run_main(["--usageboard-param", "API_KEY=fake"], FAKE_USAGE, self.account)
+        self.assertEqual(result["items"][-1]["used"], 61.5)
+        self.assertEqual(result["items"][-1]["name"], "共享月用量")
+
+    def test_profile_timeout_can_reuse_a_verified_month_for_this_key(self):
+        self.save_snapshot(used=0)
+        result = run_main(["--usageboard-param", "API_KEY=fake", "--usageboard-param", "USAGEBOARD_LANGUAGE=en"],
+                          FAKE_USAGE, None)
+        self.assertEqual(result["items"][-1]["name"], "Monthly (cached)")
+        self.assertEqual(result["items"][-1]["used"], 0)
+        self.offscreen.assert_not_called()
+
+    def test_rejects_wrong_key_expired_or_damaged_cache_and_mismatched_browser(self):
+        self.prepare_profile()
+        self.offscreen.side_effect = TimeoutError()
+        for case in ({"key": "other"}, {"reset": "2000-01-01T00:00:00Z"}, {"reset": None},
+                     {"reset": "invalid"}, {"used": -1}, {"used": True}, {"used": "abc"}, {"used": 101}):
+            with self.subTest(case=case):
+                self.save_snapshot(**case)
+                result = run_main(["--usageboard-param", "API_KEY=fake"], FAKE_USAGE, self.account)
+                self.assertEqual(len(result["items"]), 2)
+        self.offscreen.side_effect = None
+        self.save_snapshot()
+        self.web["account"] = "other"
+        result = run_main(["--usageboard-param", "API_KEY=fake"], FAKE_USAGE, self.account)
+        self.assertEqual(len(result["items"]), 2)
+
+    def test_cached_data_cannot_verify_interactive_sign_in(self):
+        self.save_snapshot()
+        self.probes = ["unavailable"]
+        self.assertIsNone(plugin.membership_month(self.account, sign_in=True, api_key="fake"))
+        self.assertFalse(self.ready.exists())
+
+    @unittest.skipUnless(shutil.which("node"), "Node is needed to exercise the browser probe")
+    def test_browser_probe(self):
+        subprocess.run(["node", str(Path(__file__).with_name("kimi_membership_test.js"))],
+                       check=True, timeout=10)
 
     def test_without_sign_in_only_the_code_api_is_used(self):
         result = run_main(["--usageboard-param", "API_KEY=fake"], FAKE_USAGE, self.account)

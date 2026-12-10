@@ -2,7 +2,7 @@
 
 [English](README_EN.md) · [原版 UsageBoard v1.0.13](https://github.com/marsmay/UsageBoard/tree/v1.0.13) · [项目仓库](https://github.com/Wang-Kaijun/AIUsageBoard)
 
-AIUsageBoard 2.0.5 是基于 UsageBoard 开发的 macOS 菜单栏应用，用于集中查看 AI 服务的订阅额度、余额和重置时间。
+AIUsageBoard 2.0.6 是基于 UsageBoard 开发的 macOS 菜单栏应用，用于集中查看 AI 服务的订阅额度、余额和重置时间。
 
 ## 界面预览
 
@@ -92,7 +92,7 @@ swift test
 - **Codex**：`AUTH_FILE`（默认 `~/.codex/auth.json`）与 `DATA_DIR`（默认 `~/.codex`）相互独立，修改统计目录不影响认证路径；列出账号当前可用的额度重置卡，与用量并行查询，减轻网络延迟导致的卡片缺失，查询失败不影响用量显示；`STAT_PERIOD` 同上。
 - **DeepSeek**：`LIMIT` 设置余额展示上限，进度条按余额占上限比例着色。
 - **Command Code**：5 小时和周用量来自订阅窗口；月上限按周上限的两倍估算，月已用按上限减订阅余额计算，充值余额不参与。缺少有效周上限时省略月项。
-- **Kimi** 根据接口返回的项目显示 5 小时用量、周用量和共享月用量。月用量已包含 Kimi Code 及其他会员功能的消耗，重置时间按订阅周期显示。若 Code Key 只返回短期用量，在「设置 → 插件 → Kimi」点「登录 Kimi」。在专用 Chrome 窗口登录与 Key 相同的账号，看到会员用量后关闭窗口。验证通过后，插件会在后台查询该账号的共享月用量。
+- **Kimi** 根据接口返回的项目显示 5 小时用量、周用量和共享月用量。月用量已包含 Kimi Code 及其他会员功能的消耗，重置时间按订阅周期显示。若 Code Key 只返回短期用量，在「设置 → 插件 → Kimi」点「登录 Kimi」。在专用 Chrome 窗口登录与 Key 相同的账号，看到会员用量后关闭窗口。此后插件会等待 Kimi 网页自动续期，再查询月用量。会员查询暂时失败时，插件显示同一 Key 在本订阅周期的上次记录，并标注「缓存」。若卡片提示「月额度需登录」，请再次登录。
 
 ### 本地统计与 Claude classifier
 
@@ -312,17 +312,17 @@ swift build -c release                      # Release 构建
 bash scripts/build.sh                       # 本地构建、签名并启动 dist/AIUsageBoard.app
 ```
 
-`scripts/build-local.sh` 只构建并签名 `dist/AIUsageBoard.app`。`scripts/build.sh` 先等待正在运行的新应用退出，打包后启动。两个脚本默认使用版本 `2.0.5`，并支持通过第一个参数指定版本。可用 `UB_UPDATE_CHECK_URL` 配置更新源。
+`scripts/build-local.sh` 只构建并签名 `dist/AIUsageBoard.app`。`scripts/build.sh` 先等待正在运行的新应用退出，打包后启动。两个脚本默认使用版本 `2.0.6`，并支持通过第一个参数指定版本。可用 `UB_UPDATE_CHECK_URL` 配置更新源。
 
 ## 发布
 
 在本地打包应用、发行压缩包和更新清单。
 
 ```sh
-bash scripts/release.sh 2.0.5 "<更新说明>"
+bash scripts/release.sh 2.0.6 "<更新说明>"
 ```
 
-省略版本参数时，脚本使用项目的默认版本 `2.0.5`。产物为 `dist/AIUsageBoard-2.0.5.zip` 和 `dist/version.json`。发行包对应 [AIUsageBoard 的 GitHub Releases](https://github.com/Wang-Kaijun/AIUsageBoard/releases)。发行说明可以作为第二个参数传入，省略时取最近的 Git 标签之后的提交记录。
+省略版本参数时，脚本使用项目的默认版本 `2.0.6`。产物为 `dist/AIUsageBoard-2.0.6.zip` 和 `dist/version.json`。发行包对应 [AIUsageBoard 的 GitHub Releases](https://github.com/Wang-Kaijun/AIUsageBoard/releases)。发行说明可以作为第二个参数传入，省略时取最近的 Git 标签之后的提交记录。
 
 ## 项目结构
 

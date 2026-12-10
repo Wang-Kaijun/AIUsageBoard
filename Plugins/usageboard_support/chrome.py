@@ -329,16 +329,36 @@ def dashboard(site, url, parse, headings=(), *, setup=False):
             nav = pipe.call("Page.navigate", {"url": url}, session)
             if nav.get("errorText"):
                 raise OSError("Quota page did not load")
+            revisited = False
+            login_since = None
             while monotonic() < deadline:
                 result = pipe.call("Runtime.evaluate", {"expression": expression, "returnByValue": True,
                                                         "awaitPromise": site in ("grok-bot", "kimi")}, session)
                 value = result.get("result", {}).get("value") or {}
-                if value.get("state") == "login":
-                    raise login_needed(site)
-                if value.get("state") == "unavailable":
+                state = value.get("state")
+                if site == "kimi" and state == "revisit" and not revisited:
+                    # The site finished renewing on another route. Return only
+                    # to the validated subscription URL, at most once.
+                    revisited = True
+                    if pipe.call("Page.navigate", {"url": url}, session).get("errorText"):
+                        break
+                if state == "login":
+                    # A sign-in button can briefly appear before Kimi restores
+                    # the session. Require a continuous signed-out screen.
+                    now = monotonic()
+                    if login_since is None:
+                        login_since = now
+                    if site != "kimi" or now - login_since >= 3:
+                        raise login_needed(site)
+                else:
+                    login_since = None
+                if state == "unavailable":
                     break
-                if value.get("state") == "ready":
+                if state == "ready":
                     items = parse(value["nodes"])
+                    if site == "kimi" and items is None:
+                        # A rejected account must not fall back to cached usage.
+                        return None
                     if site in ("grok-bot", "kimi"):
                         if items:
                             if setup:

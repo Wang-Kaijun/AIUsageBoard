@@ -37,13 +37,13 @@ struct KimiMembershipSignIn: View {
         let english = language == .en
         switch phase {
         case .idle:
-            return english ? "If monthly usage is missing, sign in with the same account in a dedicated Chrome window."
-                : "月用量缺失时，可在专用 Chrome 窗口登录与 Key 相同的账号。"
+            return english ? "If your key omits monthly usage, sign in with the same account. Chrome renews the session in the background."
+                : "若 Key 未提供月用量，请在专用 Chrome 窗口登录同一账号。登录后会在后台自动续期。"
         case .signingIn:
             return english ? "Close the dedicated window when your usage appears to verify the account."
                 : "看到会员用量后关闭专用窗口，应用会自动核对账号。"
         case .ready:
-            return english ? "Monthly usage verified." : "已核对账号并取得共享月用量。"
+            return english ? "Account verified. Monthly usage will refresh automatically." : "账号已验证，共享月用量会自动更新。"
         case .failed:
             return english ? "Could not verify usage. Check Chrome, your connection and the account for this key."
                 : "未能验证月用量，请检查 Chrome、网络以及登录账号是否与 Key 一致。"
