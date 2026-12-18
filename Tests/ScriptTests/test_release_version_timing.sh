@@ -106,12 +106,21 @@ rm -rf "$ROOT"
 ROOT="$(make_project ok)"
 PLIST="$ROOT/dist/AIUsageBoard.app/Contents/Info.plist"
 (cd "$ROOT" && unset UB_UPDATE_CHECK_URL && PATH="$ROOT/bin:$PATH" bash scripts/release.sh >/dev/null 2>&1)
-assert_eq "project version by default" "2.0.6" "$(plist_get CFBundleShortVersionString "$PLIST")"
+assert_eq "project version by default" "2.0.7" "$(plist_get CFBundleShortVersionString "$PLIST")"
 assert_eq "default GitHub update feed" "https://github.com/Wang-Kaijun/AIUsageBoard/releases/latest/download/version.json" \
     "$(plist_get UBUpdateCheckURL "$PLIST")"
-assert_eq "release archive name" "AIUsageBoard-2.0.6.zip" "$(basename "$ROOT"/dist/AIUsageBoard-*.zip)"
-assert_eq "new release download URL" "https://github.com/Wang-Kaijun/AIUsageBoard/releases/download/v2.0.6/AIUsageBoard-2.0.6.zip" \
+assert_eq "release archive name" "AIUsageBoard-2.0.7.zip" "$(basename "$ROOT"/dist/AIUsageBoard-*.zip)"
+assert_eq "new release download URL" "https://github.com/Wang-Kaijun/AIUsageBoard/releases/download/v2.0.7/AIUsageBoard-2.0.7.zip" \
     "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["downloadURL"])' "$ROOT/dist/version.json")"
+rm -rf "$ROOT"
+
+# Beta archives and their manifest must agree with the tag used by publish.sh.
+ROOT="$(make_project ok)"
+(cd "$ROOT" && RELEASE_CHANNEL=beta APP_BUILD=12345 PATH="$ROOT/bin:$PATH" bash scripts/release.sh 2.0.8 "preview" >/dev/null 2>&1)
+assert_eq "beta bundle" "beta" "$(plist_get UBReleaseChannel "$ROOT/dist/AIUsageBoard.app/Contents/Info.plist")"
+assert_eq "beta asset link" "https://github.com/Wang-Kaijun/AIUsageBoard/releases/download/v2.0.8-beta.12345/AIUsageBoard-2.0.8.zip" \
+    "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["downloadURL"])' "$ROOT/dist/version.json")"
+assert_eq "beta channel" "beta" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["channel"])' "$ROOT/dist/version.json")"
 rm -rf "$ROOT"
 
 # --- Case 4: notes preserve option-like text, backslashes, and newlines ---

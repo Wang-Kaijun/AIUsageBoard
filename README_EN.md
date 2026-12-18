@@ -2,7 +2,11 @@
 
 [中文](README.md) · [Upstream UsageBoard v1.0.13](https://github.com/marsmay/UsageBoard/tree/v1.0.13) · [Project repository](https://github.com/Wang-Kaijun/AIUsageBoard)
 
-AIUsageBoard 2.0.6 builds on UsageBoard to show AI subscription quotas, balances, and reset times in the macOS menu bar.
+AIUsageBoard 2.0.7 builds on UsageBoard to show AI subscription quotas, balances, and reset times in the macOS menu bar.
+
+## Update channels
+
+Choose Stable or Beta under Settings → General → Update Channel. New and existing installations default to Stable. Beta receives both newer previews and stable releases. Changing the channel checks immediately in the background. Switching back to Stable does not downgrade the app. Check manually under Settings → About.
 
 ## Interface
 
@@ -293,7 +297,7 @@ Main configuration JSON structure:
 ```
 
 - `overviewDisplayMode`: `grouped` / `tabs`; `chartMode`: `line` / `bar` (older configurations default to `line`); `theme`: `light` / `dark` / `system` (missing values default to `system`) — theme changes apply immediately and persist.
-- `language`: `zh-Hans` / `en`, takes effect after restart; `launchAtLogin` controls launch at login; `showUpdateBadge` controls whether the popover shows the update icon for new versions (defaults to `true` when absent).
+- `language`: `zh-Hans` / `en`, takes effect after restart; `launchAtLogin` controls launch at login; `updateChannel` is `stable` (default) or `beta`. `showUpdateBadge` controls whether the popover shows the update icon for new versions (defaults to `true` when absent).
 - `plugins[].stateID` is a persistent cache ID; saving script-path, parameter, or metadata changes through settings generates a new one. Startup metadata reloads and direct JSON edits do not rotate it.
 - `plugins[].executablePath` must be an actual file path; `~` and shell expressions are not expanded — use the file picker.
 - `plugins[].enabled`: when `false`, the plugin is not executed. Plugins added through settings start disabled, but JSON decoding defaults a missing field to `true`; set it explicitly in handwritten configurations.
@@ -312,17 +316,25 @@ swift build -c release                      # Release build
 bash scripts/build.sh                       # Build, sign, and launch dist/AIUsageBoard.app locally
 ```
 
-`scripts/build-local.sh` builds and signs `dist/AIUsageBoard.app`. `scripts/build.sh` waits for the running app to exit, then builds and launches the new bundle. Both scripts default to `2.0.6` and accept a version as the first argument. Set `UB_UPDATE_CHECK_URL` to configure an update feed.
+`scripts/build-local.sh` builds and signs `dist/AIUsageBoard.app`. `scripts/build.sh` waits for the running app to exit, then builds and launches the new bundle. Both scripts default to `2.0.7` and accept a version as the first argument. Set `UB_UPDATE_CHECK_URL` to configure an update feed.
 
 ## Release
 
-Build the application, release archive, and update manifest locally.
+Publish small fixes to Beta first. Use an authenticated GitHub CLI from a clean checkout matching GitHub main. Only pass `stable` when ready for general release.
 
-```sh
-bash scripts/release.sh 2.0.6 "<release notes>"
+```bash
+bash scripts/publish.sh 2.0.8 "Fix notes"
+# Run this only after testing and approving the stable release
+bash scripts/publish.sh 2.0.8 "Release notes" stable
 ```
 
-The default version is `2.0.6`. The script creates `dist/AIUsageBoard-2.0.6.zip` and `dist/version.json`. The download link targets [AIUsageBoard on GitHub Releases](https://github.com/Wang-Kaijun/AIUsageBoard/releases). Pass release notes as the second argument or use the commits since the nearest Git tag.
+Publishing includes Apple silicon, Intel and universal archives plus an update manifest. Previews use `v<version>-beta.<build>` prerelease tags and leave the latest stable release unchanged. To package locally without publishing, run the following command.
+
+```sh
+bash scripts/release.sh 2.0.7 "<release notes>"
+```
+
+The default version is `2.0.7`. The script creates `dist/AIUsageBoard-2.0.7.zip` and `dist/version.json`. The download link targets [AIUsageBoard on GitHub Releases](https://github.com/Wang-Kaijun/AIUsageBoard/releases). Pass release notes as the second argument or use the commits since the nearest Git tag.
 
 ## Project Structure
 

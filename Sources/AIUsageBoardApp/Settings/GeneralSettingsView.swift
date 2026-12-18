@@ -57,6 +57,20 @@ struct GeneralSettingsView: View {
             }
 
             SettingsSection(title: strings.text(.behaviorSection)) {
+                SettingsRow(label: strings.text(.updateChannel), hint: strings.text(.channelHint)) {
+                    SettingsSegments(
+                        options: UpdateChannel.allCases,
+                        title: { strings.text($0 == .stable ? .stableChannel : .betaChannel) },
+                        selection: Binding(
+                            get: { store.configuration.updateChannel },
+                            set: { store.setUpdateChannel($0) }
+                        ),
+                        label: strings.text(.updateChannel)
+                    )
+                    .fixedSize()
+                    .disabled(store.isCheckingForUpdates || store.isUpdating)
+                }
+                Divider().padding(.horizontal, 14)
                 SettingsRow(label: strings.text(.updateBadge), hint: strings.text(.updateBadgeHint)) {
                     Toggle(strings.text(.updateBadge), isOn: Binding(
                         get: { store.configuration.showUpdateBadge },

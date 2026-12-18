@@ -111,3 +111,44 @@ class AntigravityTimeoutTests(TestCase):
             self.assertEqual(google_plan.recent_plan("same@example.com"), "Google AI Pro")
             self.assertIsNone(agy_plan.status_plan(str(program), directory, {}, "other@example.com", 0.4))
             self.assertIsNone(google_plan.recent_plan("other@example.com"))
+
+    def test_background_refresh_blocks_browser_even_when_legacy_cli_ignores_headless(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            real_open = root / "open"
+            real_open.write_text('#!/bin/sh\ntouch "$0.called"\n')
+            real_open.chmod(0o700)
+            cli = root / "agy"
+            cli.write_text(
+                '#!/bin/sh\n'
+                'if [ "$1" = --version ]; then echo 1.5.27; exit 0; fi\n'
+                'echo attempt >> "$0.calls"\n'
+                'test "$AGY_CLI_NONINTERACTIVE_HEADLESS" = true || exit 2\n'
+                'test -z "$AGY_CLI_INTERACTIVE_HEADLESS" || exit 2\n'
+                'open https://example.invalid/sign-in\n'
+                '"$BROWSER" https://example.invalid/sign-in\nexit 1\n'
+            )
+            cli.chmod(0o700)
+            with patch.dict(os.environ, PATH=folder + os.pathsep + os.defpath, BROWSER=str(real_open),
+                            AGY_CLI_INTERACTIVE_HEADLESS="true", USAGEBOARD_EXECUTION_TIMEOUT_SECONDS="45"):
+                with self.assertRaises(usageboard_support.LoginRequired):
+                    agy.read_usage({"AGY_PATH": str(cli)}, True)
+                self.assertEqual(os.environ["BROWSER"], str(real_open))
+            self.assertFalse((root / "open.called").exists())
+            self.assertEqual((root / "agy.calls").read_text().splitlines(), ["attempt"])
+
+    def test_expired_login_returns_saved_quota_once_without_retry_or_plan_probe(self):
+        saved = {"updatedAt": "2026-12-08T12:57:55Z", "items": [{"id": "gemini-5h"}]}
+        for failure in [CompletedProcess(USAGE_COMMAND, 1, stdout=b"", stderr=b"Not signed in"),
+                        CompletedProcess(USAGE_COMMAND, 0, stdout=b'{"error":"authentication required"}', stderr=b""),
+                        TimeoutExpired(USAGE_COMMAND, 18, stderr=b"triggering interactive OAuth")]:
+            output = StringIO()
+            with patch.dict(os.environ, USAGEBOARD_EXECUTION_TIMEOUT_SECONDS="45"), \
+                 patch.object(agy, "executable", return_value="/fake/agy"), \
+                 patch.object(agy.subprocess, "run", side_effect=[VERSION, failure]) as run, \
+                 patch.object(usageboard_support, "cached_snapshot", return_value=saved), \
+                 patch.object(usageboard_support.signal, "signal"), \
+                 patch.object(sys, "argv", ["antigravity-usage-plugin.py"]), redirect_stdout(output):
+                usageboard_support.run_plugin(agy.read_usage)
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(json.loads(output.getvalue()), dict(saved, badge="待登录", badgeColor="gray"))

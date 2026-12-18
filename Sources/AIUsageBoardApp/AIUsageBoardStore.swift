@@ -522,6 +522,16 @@ final class AIUsageBoardStore: ObservableObject {
         persistConfiguration()
     }
 
+    func setUpdateChannel(_ channel: UpdateChannel) {
+        guard !isUpdating, !isCheckingForUpdates, configuration.updateChannel != channel else { return }
+        configuration.updateChannel = channel
+        availableUpdate = nil
+        updateMessage = nil
+        updatePhase = .idle
+        persistConfiguration()
+        checkForUpdates(automatic: true)
+    }
+
     private func startUpdateCheckScheduler() {
         updateCheckTask?.cancel()
         updateCheckTask = Task { [weak self] in
@@ -555,7 +565,8 @@ final class AIUsageBoardStore: ObservableObject {
         Task {
             defer { isCheckingForUpdates = false }
             do {
-                let result = try await updateChecker.check(currentVersion: currentVersion, currentBuild: currentBuild, url: url)
+                let result = try await updateChecker.check(currentVersion: currentVersion, currentBuild: currentBuild, url: url,
+                                                           channel: configuration.updateChannel)
                 if result.hasUpdate {
                     availableUpdate = result.info
                     // Only this manual request may open a prompt. Never retain

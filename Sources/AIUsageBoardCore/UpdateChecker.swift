@@ -2,6 +2,8 @@
 
 public struct UpdateInfo: Decodable, Equatable, Sendable {
     public var latestVersion: String
+    public var channel: UpdateChannel?
+    public var displayVersion: String { channel == .beta ? latestVersion + " Beta" : latestVersion }
     public var downloadURL: String
     public var updatedAt: Date?
     public var notes: String?
@@ -241,7 +243,13 @@ private final class LimitedDownloadDelegate: NSObject, URLSessionDownloadDelegat
 }
 
 public struct UpdateChecker: Sendable {
-    public init() {}
+    private let load: @Sendable (URL) async throws -> Data
+
+    public init() { load = Self.fetch }
+    init(load: @escaping @Sendable (URL) async throws -> Data) { self.load = load }
+
+    static let stableFeed = AppIdentity.repositoryURL.appendingPathComponent("releases/latest/download/version.json")
+    static let releases = URL(string: "https://api.github.com/repos/Wang-Kaijun/AIUsageBoard/releases?per_page=100")!
 
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -249,7 +257,7 @@ public struct UpdateChecker: Sendable {
         return URLSession(configuration: config)
     }()
 
-    public func check(currentVersion: String, currentBuild: Int?, url: URL) async throws -> UpdateCheckResult {
+    private static func fetch(_ url: URL) async throws -> Data {
         try Self.validateURL(url)
         var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         let existing = components?.queryItems ?? []
@@ -259,10 +267,62 @@ public struct UpdateChecker: Sendable {
         }
         let (data, response) = try await Self.session.data(from: cacheBustURL)
         try Self.validateResponse(response)
-        let info = try AIUsageBoardJSON.decoder().decode(UpdateInfo.self, from: data)
-        guard let downloadURL = URL(string: info.downloadURL) else { throw URLError(.badURL) }
+        return data
+    }
+
+    public func check(currentVersion: String, currentBuild: Int?, url: URL,
+                      channel: UpdateChannel = .stable) async throws -> UpdateCheckResult {
+        try Self.validateURL(url)
+        let stable = try AIUsageBoardJSON.decoder().decode(UpdateInfo.self, from: await load(url))
+        guard stable.channel != .beta, let downloadURL = URL(string: stable.downloadURL) else {
+            throw URLError(.badServerResponse)
+        }
         try Self.validateURL(downloadURL)
+
+        // Custom feeds remain independent of the public GitHub repository.
+        var info = stable
+        if channel == .beta, url == Self.stableFeed {
+            do {
+                let data = try await load(Self.releases)
+                let releases = try JSONDecoder().decode([PreviewRelease].self, from: data)
+                for release in releases {
+                    guard let candidate = release.update,
+                          Self.isVersion(candidate.latestVersion, newerThan: stable.latestVersion),
+                          Self.isUpdate(candidate, newerThanCurrentVersion: info.latestVersion, build: info.latestBuild)
+                    else { continue }
+                    info = candidate
+                }
+            } catch {
+                // A rate-limited preview feed must not hide an available stable upgrade.
+                try Task.checkCancellation()
+                if !Self.isUpdate(stable, newerThanCurrentVersion: currentVersion, build: currentBuild) { throw error }
+            }
+        }
         return UpdateCheckResult(info: info, hasUpdate: Self.isUpdate(info, newerThanCurrentVersion: currentVersion, build: currentBuild))
+    }
+
+    private struct PreviewRelease: Decodable {
+        struct Asset: Decodable { let name: String; let state: String }
+        let draft: Bool
+        let prerelease: Bool
+        let tag_name: String
+        let body: String?
+        let assets: [Asset]
+
+        // Convention shared with release.sh: v<version>-beta.<CFBundleVersion>.
+        // Derive the archive URL locally. Never follow links in release notes.
+        var update: UpdateInfo? {
+            guard prerelease, !draft,
+                  let match = tag_name.wholeMatch(of: /^v([0-9]+\.[0-9]+\.[0-9]+)-beta\.([0-9]+)$/),
+                  let build = Int(match.2), build > 0 else { return nil }
+            let version = String(match.1)
+            let archive = "\(AppIdentity.name)-\(version).zip"
+            guard assets.contains(where: { $0.name == archive && $0.state == "uploaded" }) else { return nil }
+            let url = AppIdentity.repositoryURL.appendingPathComponent("releases/download/\(tag_name)/\(archive)")
+            var info = UpdateInfo(latestVersion: version, downloadURL: url.absoluteString, notes: body, latestBuild: build)
+            info.channel = .beta
+            return info
+        }
     }
 
     /// 版本号更高，或版本号相同且服务器 build 更高时判定为有更新。

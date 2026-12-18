@@ -22,7 +22,7 @@ enum UpdatePrompt {
         }
         guard !store.isUpdating else { return }
         let infoDictionary = Bundle.main.infoDictionary
-        let version = AppIdentity.version
+        let version = AppIdentity.displayVersion
         let currentVersion = (infoDictionary?["CFBundleVersion"] as? String)
             .map { "\(version) (\($0))" } ?? version
 
@@ -133,7 +133,7 @@ struct UpdatePromptView: View {
 
     /// 新版本号带 build（version.json 提供 latestBuild 时）。
     private var latestVersionText: String {
-        info.latestBuild.map { "\(info.latestVersion) (\($0))" } ?? info.latestVersion
+        info.latestBuild.map { "\(info.displayVersion) (\($0))" } ?? info.displayVersion
     }
 
     /// 开始更新后，主按钮文字跟随当前阶段（下载中、安装中、更新失败）。

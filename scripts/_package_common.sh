@@ -4,7 +4,7 @@
 APP_NAME="AIUsageBoard"
 APP_ID="io.github.wang-kaijun.aiusageboard"
 APP_REPOSITORY="Wang-Kaijun/AIUsageBoard"
-DEFAULT_VERSION="2.0.6"
+DEFAULT_VERSION="2.0.7"
 DEFAULT_UPDATE_CHECK_URL="https://github.com/$APP_REPOSITORY/releases/latest/download/version.json"
 
 # 版本号必须是点分整数（2-3 段），否则在线更新的点分整数比较会失效。
@@ -88,6 +88,7 @@ package_app_bundle() {
         /usr/libexec/PlistBuddy -c 'Delete :UBUpdateCheckURL' "$PLIST" 2>/dev/null || true
     fi
 
+    /usr/bin/plutil -replace UBReleaseChannel -string "${RELEASE_CHANNEL:-stable}" "$PLIST"
     codesign --force --deep --sign - "$APP_BUNDLE"
     codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE" 2>&1 | tail -1
 }
@@ -97,10 +98,26 @@ build_app_bundle() {
     local bin_dir
 
     validate_version "$version"
-    swift build -c release
-    bin_dir=$(swift build -c release --show-bin-path)
-
     DIST_DIR="$PROJECT_DIR/dist"
+    if [ "${UB_UNIVERSAL:-0}" = 1 ]; then
+        local arch
+        local -a slices=()
+        for arch in arm64 x86_64; do
+            swift build -c release --triple "$arch-apple-macosx13.0"
+            bin_dir=$(swift build -c release --triple "$arch-apple-macosx13.0" --show-bin-path)
+            slices+=("$bin_dir/$APP_NAME")
+        done
+        bin_dir="$DIST_DIR/universal"
+        mkdir -p "$bin_dir"
+        lipo -create "${slices[@]}" -output "$bin_dir/$APP_NAME"
+        case "$(lipo -archs "$bin_dir/$APP_NAME")" in
+            "arm64 x86_64"|"x86_64 arm64") ;;
+            *) echo "Expected a universal macOS executable." >&2; return 1 ;;
+        esac
+    else
+        swift build -c release
+        bin_dir=$(swift build -c release --show-bin-path)
+    fi
     APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
     PLIST="$APP_BUNDLE/Contents/Info.plist"
     APP_BUILD="${APP_BUILD:-$(TZ=UTC date +%y%j%H%M)}"

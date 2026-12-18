@@ -2,7 +2,11 @@
 
 [English](README_EN.md) · [原版 UsageBoard v1.0.13](https://github.com/marsmay/UsageBoard/tree/v1.0.13) · [项目仓库](https://github.com/Wang-Kaijun/AIUsageBoard)
 
-AIUsageBoard 2.0.6 是基于 UsageBoard 开发的 macOS 菜单栏应用，用于集中查看 AI 服务的订阅额度、余额和重置时间。
+AIUsageBoard 2.0.7 是基于 UsageBoard 开发的 macOS 菜单栏应用，用于集中查看 AI 服务的订阅额度、余额和重置时间。
+
+## 更新频道
+
+在「设置 → 通用 → 更新频道」选择稳定版或测试版。新安装和从旧版升级的用户默认使用稳定版。测试版频道同时接收较新的预发布版本和正式版本。切换频道会立即在后台检查更新，切回稳定版不会降级。也可以在「设置 → 关于」手动检查更新。
 
 ## 界面预览
 
@@ -293,7 +297,7 @@ if __name__ == "__main__":
 ```
 
 - `overviewDisplayMode`：`grouped` / `tabs`；`chartMode`：`line` / `bar`（旧配置缺失回退 `line`）；`theme`：`light` / `dark` / `system`（缺失按 `system`），切换立即生效并持久保存。
-- `language`：`zh-Hans` / `en`，重启后生效；`launchAtLogin` 控制开机启动；`showUpdateBadge` 控制主界面是否显示新版本更新图标（缺失按 `true`）。
+- `language`：`zh-Hans` / `en`，重启后生效；`launchAtLogin` 控制开机启动；`updateChannel` 为 `stable`（默认）或 `beta`，`showUpdateBadge` 控制主界面是否显示新版本更新图标（缺失按 `true`）。
 - `plugins[].stateID` 是持久化缓存 ID；在设置中保存脚本路径、参数或 metadata 变更时重新生成，启动重载 metadata 或直接编辑 JSON 不触发轮换。
 - `plugins[].executablePath` 使用实际文件路径，不展开 `~` 或 shell 表达式，建议通过文件选择器填写。
 - `plugins[].enabled` 为 `false` 时不执行插件。设置中新增插件默认禁用，但 JSON 缺失该字段时按 `true` 解析，手写配置应显式填写。
@@ -312,17 +316,25 @@ swift build -c release                      # Release 构建
 bash scripts/build.sh                       # 本地构建、签名并启动 dist/AIUsageBoard.app
 ```
 
-`scripts/build-local.sh` 只构建并签名 `dist/AIUsageBoard.app`。`scripts/build.sh` 先等待正在运行的新应用退出，打包后启动。两个脚本默认使用版本 `2.0.6`，并支持通过第一个参数指定版本。可用 `UB_UPDATE_CHECK_URL` 配置更新源。
+`scripts/build-local.sh` 只构建并签名 `dist/AIUsageBoard.app`。`scripts/build.sh` 先等待正在运行的新应用退出，打包后启动。两个脚本默认使用版本 `2.0.7`，并支持通过第一个参数指定版本。可用 `UB_UPDATE_CHECK_URL` 配置更新源。
 
 ## 发布
 
-在本地打包应用、发行压缩包和更新清单。
+小修复默认先发测试版。推送代码后，在与 GitHub 主分支一致的干净工作区中使用已登录的 GitHub 命令行工具发布。仅在准备正式发布时显式传入 `stable`。
 
-```sh
-bash scripts/release.sh 2.0.6 "<更新说明>"
+```bash
+bash scripts/publish.sh 2.0.8 "修复说明"
+# 测试通过，确认发布稳定版后再执行下一行
+bash scripts/publish.sh 2.0.8 "正式发行说明" stable
 ```
 
-省略版本参数时，脚本使用项目的默认版本 `2.0.6`。产物为 `dist/AIUsageBoard-2.0.6.zip` 和 `dist/version.json`。发行包对应 [AIUsageBoard 的 GitHub Releases](https://github.com/Wang-Kaijun/AIUsageBoard/releases)。发行说明可以作为第二个参数传入，省略时取最近的 Git 标签之后的提交记录。
+发布脚本会创建 Apple 芯片、Intel 和通用版三个安装包及更新清单。测试版使用 `v版本号-beta.构建号` 标签并标记为预发布，不会替换旧客户端使用的最新稳定版。需要仅在本地打包时使用以下命令。
+
+```sh
+bash scripts/release.sh 2.0.7 "<更新说明>"
+```
+
+省略版本参数时，脚本使用项目的默认版本 `2.0.7`。产物为 `dist/AIUsageBoard-2.0.7.zip` 和 `dist/version.json`。发行包对应 [AIUsageBoard 的 GitHub Releases](https://github.com/Wang-Kaijun/AIUsageBoard/releases)。发行说明可以作为第二个参数传入，省略时取最近的 Git 标签之后的提交记录。
 
 ## 项目结构
 

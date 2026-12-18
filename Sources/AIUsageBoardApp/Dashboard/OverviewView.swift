@@ -170,8 +170,8 @@ struct UpdateBadgeButton: View {
         }
         .buttonStyle(.borderless)
         .disabled(store.isUpdating || store.isCheckingForUpdates)
-        .help(AppLocalization.shared.updateAvailableTitle(latestVersion: info.latestVersion))
-        .accessibilityLabel(AppLocalization.shared.updateAvailableTitle(latestVersion: info.latestVersion))
+        .help(AppLocalization.shared.updateAvailableTitle(latestVersion: info.displayVersion))
+        .accessibilityLabel(AppLocalization.shared.updateAvailableTitle(latestVersion: info.displayVersion))
     }
 }
 

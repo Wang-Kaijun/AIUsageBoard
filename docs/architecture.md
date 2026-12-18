@@ -219,13 +219,14 @@ BrandTile 接受 HTTP(S)、绝对文件路径、file URL 和资源相对路径�
 
 在线更新由 Store 组装三步：
 
-1. UpdateChecker 从 Info.plist 的 UBUpdateCheckURL 获取 version.json，按点分整数比较版本（缺段补零，不是完整 SemVer 预发布规则）；版本号相同时若服务器 `latestBuild` 与本地 CFBundleVersion 均可用，且服务器 build 更高，同样判定为有更新。
-2. UpdateDownloader 用独立 URLSession 下载 ZIP，接收过程中限制为 64 MiB，请求无进展超时 60 秒、资源总时限 300 秒；失败或取消清理临时 ZIP。成功后用 ditto 解压；校验顶层唯一 AIUsageBoard.app、应用标识、APPL 类型、期望版本、期望 build（声明 latestBuild 时包内 CFBundleVersion 必须一致，拒绝同版本旧包被反复安装）和包内可执行普通文件。
-3. AppRelauncher 在目标目录暂存并签名新 app；旧进程退出后备份旧 app、替换并启动。移动或启动命令失败恢复旧 app，成功后清理备份。
+1. 旧配置或未知频道均使用稳定版。切换频道会清除旧提示并静默检查，检查或安装期间禁止切换。仅当使用官方更新源并选择测试版时，额外读取 GitHub 最近 100 条发行记录。只接受非草稿、标记为预发布、标签为 `vX.Y.Z-beta.构建号` 且通用包已上传的记录，按数字版本和构建号选择。稳定版覆盖同版本测试版，切换频道不自动降级。
+2. UpdateChecker 从 Info.plist 的 UBUpdateCheckURL 获取 version.json，按点分整数比较版本（缺段补零，不是完整 SemVer 预发布规则）；版本号相同时若服务器 `latestBuild` 与本地 CFBundleVersion 均可用，且服务器 build 更高，同样判定为有更新。
+3. UpdateDownloader 用独立 URLSession 下载 ZIP，接收过程中限制为 64 MiB，请求无进展超时 60 秒、资源总时限 300 秒；失败或取消清理临时 ZIP。成功后用 ditto 解压；校验顶层唯一 AIUsageBoard.app、应用标识、APPL 类型、期望版本、期望 build（声明 latestBuild 时包内 CFBundleVersion 必须一致，拒绝同版本旧包被反复安装）和包内可执行普通文件。
+4. AppRelauncher 在目标目录暂存并签名新 app；旧进程退出后备份旧 app、替换并启动。移动或启动命令失败恢复旧 app，成功后清理备份。
 
 检查和下载要求 HTTPS、无 URL 用户凭据以及成功 HTTP 状态，重定向最终 URL 也校验。Store 分别维护检查/安装忙碌状态。回滚判断基于脚本命令退出状态，不等于新 app 启动后的健康检查。当前下载限制不构成解压配额；仍未实施解压过程体积上限或独立发布者认证，发布及替换继续使用 ad-hoc 签名。
 
-`scripts/build-local.sh`、`scripts/build.sh` 和 `scripts/release.sh` 共用 `scripts/_package_common.sh`，默认将应用打包为 `AIUsageBoard.app`，版本为 `2.0.6`。构建成功后写入版本和 build 号，再复制资源、签名并校验。build 号按 UTC 分钟生成，可用 `APP_BUILD` 覆盖。发行脚本默认将更新源设为 GitHub 最新发行版的清单，本地构建的更新源默认为空。可通过 `UB_UPDATE_CHECK_URL` 覆盖更新源。`build.sh` 先等待正在运行的应用退出，完成后启动新应用。
+`scripts/build-local.sh`、`scripts/build.sh` 和 `scripts/release.sh` 共用 `scripts/_package_common.sh`，默认将应用打包为 `AIUsageBoard.app`，版本为 `2.0.7`。构建成功后写入版本和 build 号，再复制资源、签名并校验。本地构建号按 UTC 分钟生成，发行构建号精确到秒，可用 `APP_BUILD` 覆盖。发行脚本默认将更新源设为 GitHub 最新发行版的清单，本地构建的更新源默认为空。可通过 `UB_UPDATE_CHECK_URL` 覆盖更新源。`build.sh` 先等待正在运行的应用退出，完成后启动新应用。
 
 `scripts/release.sh` 在本地生成 `AIUsageBoard-<version>.zip` 和 `version.json`。更新清单的下载地址指向 `Wang-Kaijun/AIUsageBoard` 的 GitHub Release。说明来自第二个参数或最近标签后的提交记录。
 

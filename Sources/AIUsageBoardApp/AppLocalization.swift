@@ -126,6 +126,10 @@ struct AppLocalization {
         case .addPlugin: return "Add plugin"
         case .launchAtLogin: return "Launch at Login"
         case .launchAtLoginHint: return "Launch \(AppIdentity.name) at login"
+        case .updateChannel: return "Update Channel"
+        case .channelHint: return "Beta includes preview builds and stable releases."
+        case .stableChannel: return "Stable"
+        case .betaChannel: return "Beta"
         case .updateBadge: return "New Version Badge"
         case .updateBadgeHint: return "Show a badge in the popover when an update is available"
         case .displayMode: return "Display Mode"
@@ -216,6 +220,10 @@ struct AppLocalization {
         case .addPlugin: return "添加插件"
         case .launchAtLogin: return "开机启动"
         case .launchAtLoginHint: return "登录时自动启动 \(AppIdentity.name)"
+        case .updateChannel: return "更新频道"
+        case .channelHint: return "测试版频道同时接收测试版和稳定版更新。"
+        case .stableChannel: return "稳定版"
+        case .betaChannel: return "测试版"
         case .updateBadge: return "新版本提示"
         case .updateBadgeHint: return "在主界面显示新版本提示"
         case .displayMode: return "显示模式"
@@ -305,6 +313,7 @@ struct AppLocalization {
         case addPlugin
         case launchAtLogin
         case launchAtLoginHint
+        case updateChannel, channelHint, stableChannel, betaChannel
         case updateBadge
         case updateBadgeHint
         case displayMode

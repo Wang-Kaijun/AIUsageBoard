@@ -28,6 +28,13 @@ public enum ChartMode: String, Codable, CaseIterable, Identifiable, Sendable {
     public var id: String { rawValue }
 }
 
+public enum UpdateChannel: String, Codable, CaseIterable, Identifiable, Sendable {
+    case stable
+    case beta
+
+    public var id: String { rawValue }
+}
+
 public enum AppTheme: String, Codable, CaseIterable, Identifiable, Sendable {
     case light
     case dark
@@ -46,6 +53,7 @@ public struct AppConfiguration: Codable, Equatable, Sendable {
     public var chartMode: ChartMode
     public var plugins: [PluginConfiguration]
     public var launchAtLogin: Bool
+    public var updateChannel: UpdateChannel
     public var showUpdateBadge: Bool
     public var popoverMaximumHeightPercent: Int {
         didSet { popoverMaximumHeightPercent = Self.clampedPopoverHeight(popoverMaximumHeightPercent) }
@@ -59,6 +67,7 @@ public struct AppConfiguration: Codable, Equatable, Sendable {
         chartMode: ChartMode = .line,
         plugins: [PluginConfiguration] = [],
         launchAtLogin: Bool = false,
+        updateChannel: UpdateChannel = .stable,
         showUpdateBadge: Bool = true,
         popoverMaximumHeightPercent: Int = AppConfiguration.popoverMaximumHeightRange.upperBound
     ) {
@@ -69,6 +78,7 @@ public struct AppConfiguration: Codable, Equatable, Sendable {
         self.chartMode = chartMode
         self.plugins = plugins
         self.launchAtLogin = launchAtLogin
+        self.updateChannel = updateChannel
         self.showUpdateBadge = showUpdateBadge
         self.popoverMaximumHeightPercent = Self.clampedPopoverHeight(popoverMaximumHeightPercent)
     }
@@ -81,6 +91,7 @@ public struct AppConfiguration: Codable, Equatable, Sendable {
         case chartMode
         case plugins
         case launchAtLogin
+        case updateChannel
         case showUpdateBadge
         case popoverMaximumHeightPercent
     }
@@ -94,6 +105,7 @@ public struct AppConfiguration: Codable, Equatable, Sendable {
         chartMode = try container.decodeIfPresent(ChartMode.self, forKey: .chartMode) ?? .line
         plugins = try container.decodeIfPresent([PluginConfiguration].self, forKey: .plugins) ?? []
         launchAtLogin = try container.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? false
+        updateChannel = (try? container.decode(UpdateChannel.self, forKey: .updateChannel)) ?? .stable
         showUpdateBadge = try container.decodeIfPresent(Bool.self, forKey: .showUpdateBadge) ?? true
         let popoverHeight = try container.decodeIfPresent(Int.self, forKey: .popoverMaximumHeightPercent)
         popoverMaximumHeightPercent = Self.clampedPopoverHeight(popoverHeight ?? Self.popoverMaximumHeightRange.upperBound)

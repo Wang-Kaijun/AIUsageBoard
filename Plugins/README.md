@@ -34,7 +34,7 @@ Gemini 沿用 `~/Library/Application Support/UsageBoard/quota-profiles/gemini/` 
 
 网页来源在查询时短暂运行无界面的 Chrome 进程。可以完全退出平时使用的 Chrome。登录过期时，卡片会保留上次成功的数字和采样时间，并显示「待登录」。网络暂时不可用时显示「上次记录」。首次设置前还没有历史记录的卡片会显示相应提示。
 
-Antigravity 使用 `agy -p /usage --output-format json`。这个命令只查询配额。插件会查找单独安装的 CLI 和 Gemini.app 自带的 agy。若两者登录了不同账号，在插件设置中选择所需的 agy 可执行文件。
+Antigravity 使用 `agy -p /usage --output-format json`。插件为查询和套餐探测单独设置非交互环境，拦截后台调用浏览器的请求，不影响终端中的手动登录。断网时保留上次记录。若显示“待登录”，请先检查网络，必要时在终端运行 `agy` 完成登录，再手动刷新。插件会查找单独安装的 CLI 和 Gemini.app 自带的 agy。若两者登录了不同账号，在插件设置中选择所需的 agy 可执行文件。
 
 套餐名也可以从 `agy` 状态栏的结构化数据读取。Gemini 和 Antigravity 在核对登录账号后，可以采用 Antigravity IDE 最近保存的当前套餐。Gemini 还会从官方用量页和 Google One 尝试读取套餐。
 

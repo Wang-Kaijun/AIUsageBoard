@@ -11,7 +11,7 @@ struct AboutView: View {
 
     private var currentVersion: String {
         let infoDictionary = Bundle.main.infoDictionary
-        let version = AppIdentity.version
+        let version = AppIdentity.displayVersion
         guard let build = infoDictionary?["CFBundleVersion"] as? String, !build.isEmpty else { return version }
         return "\(version) (\(build))"
     }

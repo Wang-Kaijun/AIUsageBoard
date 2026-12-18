@@ -23,7 +23,7 @@ import shutil
 import subprocess
 import tempfile
 
-from usageboard_support import QuotaError, SourceUnavailable, finite_number, quota_item, reset_time, run_plugin, timestamp
+from usageboard_support import LoginRequired, QuotaError, SourceUnavailable, finite_number, quota_item, reset_time, run_plugin, timestamp
 from usageboard_support.agy_plan import plan_name, status_plan
 from usageboard_support.google_plan import antigravity_ide_plan, recent_plan
 
@@ -33,7 +33,7 @@ VERSION_TIMEOUT = 3
 QUERY_TIMEOUT = 18
 NETWORK_FAILURE = re.compile(
     rb"\b(?:eof|eai_again|econnreset|connection (?:reset|refused)|deadline exceeded|"
-    rb"timed out|timeout|temporarily unavailable|temporary failure|network is unreachable)\b",
+    rb"timed out|timeout|temporarily unavailable|temporary failure|no such host|network is unreachable)\b",
     re.I,
 )
 
@@ -81,21 +81,56 @@ def read_groups(report, zh):
     return items
 
 
+AUTH_FAILURE = re.compile(
+    rb"not (?:logged|signed) in|unauthenticated|(?:auth(?:entication)?|login|sign.in) (?:required|failed)|"
+    rb"please (?:run .?agy login|log in|sign in)|invalid_grant|triggering interactive oauth|accounts\.google\.com/",
+    re.I,
+)
+
+
+def background_environment(cwd):
+    # Scope both controls to this invocation. Older agy versions may still try
+    # the macOS URL launcher after a failed silent credential refresh.
+    tools = Path(cwd) / "no-browser"
+    tools.mkdir(mode=0o700)
+    guard = tools / "open"
+    guard.write_text('#!/bin/sh\n: > "$0.blocked"\nexit 1\n', encoding="utf-8")
+    guard.chmod(0o700)
+    env = dict(os.environ, AGY_CLI_DISABLE_AUTO_UPDATE="true", AGY_CLI_NONINTERACTIVE_HEADLESS="true",
+               BROWSER=str(guard), PATH=str(tools) + os.pathsep + os.environ.get("PATH", os.defpath))
+    env.pop("AGY_CLI_INTERACTIVE_HEADLESS", None)
+    return env
+
+
+def check_sign_in(cwd, output):
+    if (Path(cwd) / "no-browser/open.blocked").exists() or AUTH_FAILURE.search(output):
+        raise LoginRequired("请检查网络，必要时在终端运行 agy 登录后刷新。",
+                            "Check your connection. If needed, sign in with agy in Terminal and refresh.")
+
+
 def query_agy(agy, timeout, cwd, env):
     try:
         report = subprocess.run([agy, "-p", "/usage", "--output-format", "json"],
                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, timeout=timeout, cwd=cwd, env=env)
     except subprocess.TimeoutExpired as error:
+        check_sign_in(cwd, (error.stderr or b"") + (error.stdout or b""))
         raise SourceUnavailable("agy 查询超时，请检查网络后刷新。",
                                 "agy timed out. Check the connection and refresh.") from error
     if report.returncode == 0:
-        return json.loads(report.stdout)
+        try:
+            payload = json.loads(report.stdout)
+        except ValueError:
+            check_sign_in(cwd, report.stderr + report.stdout)
+            raise
+        if payload.get("status") == "SUCCESS":
+            return payload
+    check_sign_in(cwd, report.stderr + report.stdout)
     if NETWORK_FAILURE.search(report.stderr) or NETWORK_FAILURE.search(report.stdout):
         raise SourceUnavailable("agy 查询时连接中断，请检查网络后刷新。",
                                 "agy lost its connection. Check the connection and refresh.")
-    raise QuotaError("agy 查询失败。请在终端运行 agy -p /usage --output-format json，检查登录和版本。",
-                     "agy failed. Run agy -p /usage --output-format json in Terminal to check sign-in and version.")
+    raise SourceUnavailable("agy 查询失败，请检查网络和登录状态。",
+                            "Could not query agy. Check your connection and sign-in status.")
 
 
 def signed_in_account(cwd, started_at):
@@ -133,7 +168,7 @@ def read_usage(params, zh):
     version_timeout = VERSION_TIMEOUT if can_retry else 1.5
     query_timeout = QUERY_TIMEOUT if can_retry else 10.5
     with tempfile.TemporaryDirectory(prefix="usageboard-agy-") as cwd:
-        env = dict(os.environ, AGY_CLI_DISABLE_AUTO_UPDATE="true")
+        env = background_environment(cwd)
         try:
             version = subprocess.run([agy, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, timeout=version_timeout, cwd=cwd, env=env)
@@ -147,6 +182,8 @@ def read_usage(params, zh):
         started_at = time()
         try:
             payload = query_agy(agy, query_timeout, cwd, env)
+        except LoginRequired:
+            raise
         except SourceUnavailable:
             if not can_retry:
                 raise
